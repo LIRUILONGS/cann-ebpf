@@ -323,9 +323,9 @@ npu-smi 读链路寄存器。tx/rx 是累计 counter；retry/error 应长期为 
 ![HCCS 错误](docs/assets/report-10m/hccs-npu_hccs_error_total.png)
 
 
-### 驱动层 kprobe（eBPF，**不能分卡**）
+### 驱动层 kprobe（eBPF，能分卡）
 
-驱动 ioctl/HDC/DMA/门铃。曲线 = handler，已按 handler 折叠并丢弃 TID。
+驱动 ioctl/HDC/DMA/门铃。ioctl 曲线按 **device（8 卡）** 分；HDC/DMA/门铃仍按 handler 折叠并丢弃 TID。
 
 `*_latency_ns` 是直方图，图上画的是 **p95**（不是均值）。ioctl 的设备号由 eBPF 读参数缓冲得到，所以驱动层现在**能分卡**，见最后一节「驱动分卡」。
 
