@@ -26,6 +26,11 @@ const (
 	driverModeIoctl   = 2
 	driverModeSizeArg = 3
 	driverModeSizeVMA = 4
+	driverModeDevArg  = 5
+
+	// driverNoDevice is the BPF sentinel for "no device id was read". It must
+	// stay distinct from device 0.
+	driverNoDevice = 0xffffffff
 
 	driverKallsymsPath = "/proc/kallsyms"
 )
@@ -41,8 +46,15 @@ type driverProbe struct {
 	Mode         uint32
 	ArgIndex     int32
 	SizeVerified bool
-	Group        string
-	Kind         string
+	// DevArgVerified means the ioctl argument struct's device-id offset has
+	// been measured on the target. It only applies to drv_ascend_intf_ioctl.
+	DevArgVerified bool
+	// BytesUnavailableReason, when set, explains why a _bytes metric is not
+	// emitted even though the probe attached. Empty falls back to
+	// size_signature_unverified.
+	BytesUnavailableReason string
+	Group                  string
+	Kind                   string
 }
 
 // driverSymbolResolution is a load-time inventory of a kprobe symbol. A
@@ -55,7 +67,10 @@ type driverSymbolResolution struct {
 }
 
 var driverProbes = []driverProbe{
-	{ID: 1, Symbol: "drv_ascend_intf_ioctl", Mode: driverModeIoctl, Group: "ioctl", Kind: "davinci"},
+	// ArgIndex 2 is x2: drv_ascend_intf_ioctl(struct file*, unsigned int cmd,
+	// unsigned long arg). Confirmed by disassembling the loaded symbol, which
+	// saves x2 and forwards it unchanged to the per-command handler.
+	{ID: 1, Symbol: "drv_ascend_intf_ioctl", Mode: driverModeDevArg, DevArgVerified: true, Group: "ioctl", Kind: "davinci"},
 	{ID: 2, Symbol: "devmm_svm_ioctl", Mode: driverModeIoctl, Group: "ioctl", Kind: "svm"},
 	{ID: 4, Symbol: "hdcdrv_ioctl", Mode: driverModeIoctl, Group: "ioctl", Kind: "hdc"},
 	{ID: 5, Symbol: "trs_ioctl", Mode: driverModeIoctl, Group: "ioctl", Kind: "task"},
@@ -79,11 +94,16 @@ var driverProbes = []driverProbe{
 	{ID: 23, Symbol: "free_iova_fast", Mode: driverModeLatency, Group: "iova_free", Kind: "iova"},
 	{ID: 24, Symbol: "devmm_svm_mmap", Mode: driverModeSizeVMA, ArgIndex: 1, SizeVerified: true, Group: "svm_alloc", Kind: "svm"},
 	{ID: 25, Symbol: "devmm_svm_munmap", Mode: driverModeSizeVMA, ArgIndex: 1, SizeVerified: true, Group: "svm_free", Kind: "svm"},
-	{ID: 26, Symbol: "xsmem_alloc", Mode: driverModeSizeArg, ArgIndex: 1, Group: "xsmem_alloc", Kind: "xsmem"},
-	{ID: 27, Symbol: "xsmem_free", Mode: driverModeSizeArg, ArgIndex: 1, Group: "xsmem_free", Kind: "xsmem"},
-	{ID: 28, Symbol: "xsmem_pool_alloc", Mode: driverModeSizeArg, ArgIndex: 1, Group: "xsmem_pool_alloc", Kind: "xsmem_pool"},
-	{ID: 29, Symbol: "xsmem_pool_free", Mode: driverModeSizeArg, ArgIndex: 1, Group: "xsmem_pool_free", Kind: "xsmem_pool"},
+	// xsmem exposes ioctl sub-handlers, not xsmem_alloc/xsmem_free symbols
+	// (those do not exist in this kernel). Hook the handlers to get operation
+	// counts and latency; the byte total is unavailable because the argument is
+	// a struct pointer, not a size.
+	{ID: 26, Symbol: "ioctl_xsmem_block_alloc", Mode: driverModeLatency, Group: "xsmem_alloc", Kind: "xsmem", BytesUnavailableReason: "ioctl_arg_struct"},
+	{ID: 27, Symbol: "ioctl_xsmem_block_free", Mode: driverModeLatency, Group: "xsmem_free", Kind: "xsmem", BytesUnavailableReason: "ioctl_arg_struct"},
+	{ID: 28, Symbol: "ioctl_xsmem_pool_register", Mode: driverModeLatency, Group: "xsmem_pool_alloc", Kind: "xsmem_pool", BytesUnavailableReason: "ioctl_arg_struct"},
+	{ID: 29, Symbol: "ioctl_xsmem_pool_unregister", Mode: driverModeLatency, Group: "xsmem_pool_free", Kind: "xsmem_pool", BytesUnavailableReason: "ioctl_arg_struct"},
 	{ID: 30, Symbol: "hdccom_alloc_mem", Mode: driverModeSizeArg, ArgIndex: 1, Group: "hdc_alloc", Kind: "hdc"},
+
 	{ID: 31, Symbol: "devdrv_dma_done_task", Mode: driverModeLatency, Group: "task_done", Kind: "task"},
 	{ID: 32, Symbol: "hdcdrv_copy_sq_desc_to_remote", Mode: driverModeLatency, Group: "hdc_submit", Kind: "hdc"},
 	{ID: 33, Symbol: "sys_enter_mmap", Mode: driverModeSizeArg, ArgIndex: 1, SizeVerified: true, Group: "mmap", Kind: "mmap"},
@@ -103,7 +123,7 @@ type driverCountKey struct {
 	TGID     uint32
 	TID      uint32
 	FD       uint32
-	Pad      uint32
+	NpuDev   uint32
 	CgroupID uint64
 }
 
@@ -234,6 +254,11 @@ func (s *DriverEBPFSource) ensureInit() {
 				s.initErr = fmt.Errorf("register target pid %d in driver BPF map: %w", pid, err)
 				return
 			}
+		}
+		if err := configureDevArgCmds(collection); err != nil {
+			collection.Close()
+			s.initErr = err
+			return
 		}
 
 		for _, probe := range driverProbes {
@@ -383,6 +408,48 @@ func (s *DriverEBPFSource) Collect(ctx context.Context) ([]Point, []string, erro
 	}
 	if s.symbolResolveErr != "" {
 		warnings = append(warnings, "driver-ebpf: "+s.symbolResolveErr+"; kprobe symbols were not pre-filtered")
+	}
+	// A non-zero read_fail means the verified device-id offset did not resolve
+	// for the traffic that actually arrived, e.g. after a driver upgrade moved
+	// the field. Surface it as a warning and a status counter rather than
+	// silently folding those calls into device 0.
+	// Per-probe call accounting: entries vs exits vs counted localises any loss.
+	for probeID, flow := range readProbeFlow(collection) {
+		probe, known := driverProbeForID(probeID)
+		symbol := fmt.Sprintf("probe %d", probeID)
+		if known {
+			symbol = probe.Symbol
+		}
+		labels := map[string]string{
+			"handler": symbol, "kind": "probe_flow", "metric": "npu_driver_probe_flow",
+		}
+		points = append(points,
+			driverPoint(Counter("npu_driver_probe_entries_total", "count", float64(flow.Entries), labels)),
+			driverPoint(Counter("npu_driver_probe_exits_total", "count", float64(flow.Exits), labels)),
+			driverPoint(Counter("npu_driver_probe_counted_total", "count", float64(flow.Counted), labels)),
+		)
+	}
+	if devStats := readDevArgStats(collection); len(devStats) > 0 {
+		for probeID, entry := range devStats {
+			probe, known := driverProbeForID(probeID)
+			symbol := fmt.Sprintf("probe %d", probeID)
+			if known {
+				symbol = probe.Symbol
+			}
+			labels := map[string]string{
+				"handler": symbol, "kind": "dev_arg", "metric": "npu_driver_dev_arg_read",
+			}
+			points = append(points,
+				driverPoint(Counter("npu_driver_dev_arg_read_ok_total", "count", float64(entry.ReadOK), labels)),
+				driverPoint(Counter("npu_driver_dev_arg_read_fail_total", "count", float64(entry.ReadFail), labels)),
+				driverPoint(Counter("npu_driver_dev_arg_cache_hit_total", "count", float64(entry.CacheHit), labels)),
+			)
+			if entry.ReadFail > 0 && entry.ReadOK == 0 {
+				warnings = append(warnings, fmt.Sprintf(
+					"driver-ebpf: %s dev_id read failed %d times and never succeeded; device attribution for this probe falls back to fd/pid",
+					symbol, entry.ReadFail))
+			}
+		}
 	}
 	return points, warnings, nil
 }
@@ -550,6 +617,85 @@ func readDriverStats(collection *ebpf.Collection) (driverStats, error) {
 	return stats, nil
 }
 
+// driverDevArgCmds is the allow-list of ioctl commands whose argument struct
+// starts with the device id. It is deliberately a list, not a default: on the
+// same /dev/davinciN fd, cmd 0x4815 carries the device id at offset 4 while
+// cmd 0xc01c5800 has a constant 0 there, so a blanket "read offset 0" rule
+// would attribute every device to device 0 and still look plausible.
+//
+// 0x401c5801 was verified on 910B2 / CANN 9.2.0: all eight RT_RECYCLE_*
+// per-device workers reported their own index in the first __u32.
+var driverDevArgCmds = []uint32{
+	0x401c5801,
+}
+
+// configureDevArgCmds fills the BPF dev_arg_cmds allow-list. An empty list is
+// valid and leaves device attribution disabled in BPF; userspace then falls
+// back to the fd/pid guess instead of inventing a device id.
+func configureDevArgCmds(collection *ebpf.Collection) error {
+	cmdsMap, ok := collection.Maps["dev_arg_cmds"]
+	if !ok {
+		return fmt.Errorf("driver BPF map dev_arg_cmds not found")
+	}
+	for _, cmd := range driverDevArgCmds {
+		if err := cmdsMap.Update(cmd, uint8(1), ebpf.UpdateAny); err != nil {
+			return fmt.Errorf("register dev_arg cmd 0x%08x: %w", cmd, err)
+		}
+	}
+	return nil
+}
+
+// devArgStats is the per-probe counter of device-id read outcomes. A non-zero
+// read_fail means the offset did not resolve for the traffic that arrived.
+type devArgStats struct {
+	ReadOK   uint64 // device id read directly from the ioctl argument
+	ReadFail uint64 // allow-listed command but no valid device id and no binding
+	CacheHit uint64 // resolved from the thread's previously learned binding
+}
+
+// probeFlowValue mirrors struct probe_flow_value: per-probe call accounting.
+type probeFlowValue struct {
+	Entries uint64
+	Exits   uint64
+	Counted uint64
+}
+
+func readProbeFlow(collection *ebpf.Collection) map[uint32]probeFlowValue {
+	m, ok := collection.Maps["probe_flow"]
+	if !ok {
+		return nil
+	}
+	out := make(map[uint32]probeFlowValue)
+	var key uint32
+	var value probeFlowValue
+	iterator := m.Iterate()
+	for iterator.Next(&key, &value) {
+		if value.Entries == 0 && value.Exits == 0 && value.Counted == 0 {
+			continue
+		}
+		out[key] = value
+	}
+	return out
+}
+
+func readDevArgStats(collection *ebpf.Collection) map[uint32]devArgStats {
+	m, ok := collection.Maps["dev_arg_stats"]
+	if !ok {
+		return nil
+	}
+	out := make(map[uint32]devArgStats)
+	var key uint32
+	var value devArgStats
+	iterator := m.Iterate()
+	for iterator.Next(&key, &value) {
+		if value.ReadOK == 0 && value.ReadFail == 0 && value.CacheHit == 0 {
+			continue
+		}
+		out[key] = value
+	}
+	return out
+}
+
 func driverProbeForID(id uint32) (driverProbe, bool) {
 	for _, probe := range driverProbes {
 		if probe.ID == id {
@@ -563,6 +709,12 @@ func driverMetricNamesForProbe(probe driverProbe) []string {
 	switch probe.Group {
 	case "ioctl":
 		names := []string{"npu_ioctl_total", "npu_ioctl_latency_ns"}
+		if probe.DevArgVerified {
+			names = append(names,
+				"npu_driver_dev_arg_read_ok_total",
+				"npu_driver_dev_arg_read_fail_total",
+				"npu_driver_dev_arg_cache_hit_total")
+		}
 		if probe.Kind == "task" {
 			names = append(names, "npu_task_submit_total", "npu_task_wait_ns")
 		}
@@ -750,6 +902,14 @@ func histogramFromDriverBins(value driverHistValue) Histogram {
 
 func (s *DriverEBPFSource) baseLabels(probe driverProbe, key driverCountKey) map[string]string {
 	var device string
+	// bpfDevID is set when BPF read the device id from the ioctl argument
+	// itself. That is authoritative: it names the device the call was made
+	// for, not the device whose fd happens to be open in the process.
+	bpfDevID := -1
+	if probe.DevArgVerified && key.NpuDev != driverNoDevice {
+		bpfDevID = int(key.NpuDev)
+		device = fmt.Sprintf("davinci%d", bpfDevID)
+	}
 	if probe.Group == "mmap" {
 		// Anonymous and unrelated mmap calls must never be counted as NPU
 		// mappings. The fd is the only sufficient discriminator for this
@@ -758,7 +918,7 @@ func (s *DriverEBPFSource) baseLabels(probe driverProbe, key driverCountKey) map
 		if !strings.HasPrefix(device, "davinci") || device == "davinci_manager" {
 			device = ""
 		}
-	} else {
+	} else if device == "" {
 		device = s.deviceFor(int(key.TGID), key.FD)
 	}
 	if device == "" {
@@ -773,10 +933,21 @@ func (s *DriverEBPFSource) baseLabels(probe driverProbe, key driverCountKey) map
 		"device":     device,
 		"confidence": s.confidence(probe, key, device),
 	}
+	if bpfDevID >= 0 {
+		labels["device_source"] = "bpf_ioctl_arg"
+	} else if device != "unknown" {
+		labels["device_source"] = "fd_guess"
+	}
 	if probe.Group == "ioctl" || probe.Group == "task_wait" {
 		labels["cmd"] = formatDriverCmd(key.Cmd)
 	}
-	if probe.Mode == driverModeSizeArg {
+	if probe.Mode == driverModeDevArg {
+		signature := "ioctl_arg_dev_u32"
+		if !probe.DevArgVerified {
+			signature += "_unverified"
+		}
+		labels["signature"] = signature
+	} else if probe.Mode == driverModeSizeArg {
 		signature := fmt.Sprintf("arg%d_size", probe.ArgIndex)
 		if !probe.SizeVerified {
 			signature += "_unverified"
@@ -803,6 +974,11 @@ func (s *DriverEBPFSource) deviceForFD(pid int, fd uint32) string {
 }
 
 func (s *DriverEBPFSource) confidence(probe driverProbe, key driverCountKey, device string) string {
+	if probe.DevArgVerified && key.NpuDev != driverNoDevice {
+		// The device id came from the call's own argument, not from an fd or
+		// process-wide guess, so this attribution is exact.
+		return "high"
+	}
 	if probe.Group == "ioctl" || probe.Group == "task_wait" {
 		if key.FD != 0 && device != "unknown" {
 			return "high"
@@ -924,6 +1100,19 @@ func driverPoint(point Point) Point {
 	return point
 }
 
+// formatDevArgCmds renders the allow-list for the source-info label so an
+// operator can confirm from the report which commands carry a device id.
+func formatDevArgCmds(cmds []uint32) string {
+	if len(cmds) == 0 {
+		return "none"
+	}
+	parts := make([]string, 0, len(cmds))
+	for _, cmd := range cmds {
+		parts = append(parts, fmt.Sprintf("0x%08x", cmd))
+	}
+	return strings.Join(parts, ",")
+}
+
 func (s *DriverEBPFSource) statusPoints() []Point {
 	points := make([]Point, 0, len(driverProbes)*2+1)
 	attachedCount := len(s.attached)
@@ -947,6 +1136,7 @@ func (s *DriverEBPFSource) statusPoints() []Point {
 		"ioctl_tracepoints": strconv.FormatBool(s.ioctlTracepoints),
 		"mmap_tracepoint":   strconv.FormatBool(s.attached[33]),
 		"arch":              runtime.GOARCH,
+		"dev_arg_cmds":      formatDevArgCmds(driverDevArgCmds),
 		"pid":               "all",
 		"tid":               "all",
 		"cgroup":            "all",
@@ -972,6 +1162,9 @@ func (s *DriverEBPFSource) statusPoints() []Point {
 			if s.attached[probe.ID] && !probe.SizeVerified && strings.HasSuffix(name, "_bytes") {
 				metricStatus = "unavailable"
 				reason = "size_signature_unverified"
+				if probe.BytesUnavailableReason != "" {
+					reason = probe.BytesUnavailableReason
+				}
 			}
 			labels := map[string]string{
 				"metric": name, "handler": probe.Symbol, "status": metricStatus,

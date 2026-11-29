@@ -41,6 +41,12 @@ var driverRequestedMetrics = []string{
 	"npu_task_done_total",
 	"npu_mmap_bytes",
 	"npu_mmap_ops_total",
+	"npu_driver_dev_arg_read_ok_total",
+	"npu_driver_dev_arg_read_fail_total",
+	"npu_driver_dev_arg_cache_hit_total",
+	"npu_driver_probe_entries_total",
+	"npu_driver_probe_exits_total",
+	"npu_driver_probe_counted_total",
 }
 
 // DriverRequestedMetrics returns the stable driver-layer metric catalog. It is

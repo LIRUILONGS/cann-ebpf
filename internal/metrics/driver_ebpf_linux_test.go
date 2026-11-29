@@ -33,6 +33,85 @@ func TestDriverBPFObjectMatchesProbeCatalog(t *testing.T) {
 			t.Fatalf("BPF object missing tracepoint program %s", name)
 		}
 	}
+	// The device-attribution maps must exist in the embedded object. Without
+	// this check a stale driver_metrics.bpf.o would silently disable the
+	// dev_arg path while the Go code still expected it.
+	for _, name := range []string{"dev_arg_cmds", "dev_arg_stats"} {
+		if spec.Maps[name] == nil {
+			t.Fatalf("BPF object missing map %s; rebuild driver_metrics.bpf.o", name)
+		}
+	}
+}
+
+// Device attribution is resolved in the kretprobe (after the kernel filled in
+// the ioctl response), then cached per thread. This test pins the wiring: the
+// allow-list must name the measured command and every devArg probe must be
+// marked verified, otherwise attribution silently degrades.
+func TestDriverDevArgProbesAreVerifiedAndAllowListed(t *testing.T) {
+	if len(driverDevArgCmds) == 0 {
+		t.Fatal("driverDevArgCmds is empty; attribution would fall back to fd guessing")
+	}
+	if got := formatDevArgCmds(driverDevArgCmds); !strings.Contains(got, "0x401c5801") {
+		t.Fatalf("formatDevArgCmds=%q want it to name the measured command", got)
+	}
+	var n int
+	for _, probe := range driverProbes {
+		if probe.Mode != driverModeDevArg {
+			continue
+		}
+		n++
+		if !probe.DevArgVerified {
+			t.Fatalf("probe %s uses devArg mode but is not DevArgVerified", probe.Symbol)
+		}
+		if probe.Group != "ioctl" {
+			t.Fatalf("probe %s devArg expects the ioctl group, got %q", probe.Symbol, probe.Group)
+		}
+	}
+	if n == 0 {
+		t.Fatal("no probe enables driverModeDevArg")
+	}
+}
+
+func TestDriverDevArgLabelsUseAuthoritativeDevice(t *testing.T) {
+	source := NewDriverEBPFSource(nil, time.Second, time.Second)
+	probe := driverProbe{ID: 1, Symbol: "drv_ascend_intf_ioctl", Mode: driverModeDevArg, DevArgVerified: true, Group: "ioctl", Kind: "davinci"}
+	key := driverCountKey{ProbeID: 1, TGID: 4242, TID: 4243, NpuDev: 5}
+	labels := source.baseLabels(probe, key)
+
+	if labels["device"] != "davinci5" {
+		t.Fatalf("device=%q want davinci5", labels["device"])
+	}
+	if labels["device_source"] != "bpf_ioctl_arg" {
+		t.Fatalf("device_source=%q want bpf_ioctl_arg", labels["device_source"])
+	}
+	if labels["confidence"] != "high" {
+		t.Fatalf("confidence=%q want high", labels["confidence"])
+	}
+	if labels["signature"] != "ioctl_arg_dev_u32" {
+		t.Fatalf("signature=%q want arg2_dev_u32", labels["signature"])
+	}
+}
+
+func TestDriverDevArgFallsBackWhenDeviceUnread(t *testing.T) {
+	source := NewDriverEBPFSource(nil, time.Second, time.Second)
+	probe := driverProbe{ID: 1, Symbol: "drv_ascend_intf_ioctl", Mode: driverModeDevArg, DevArgVerified: true, Group: "ioctl", Kind: "davinci"}
+	// driverNoDevice means BPF could not read the device id. The label must
+	// not become davinci0: device 0 is a real device, not a sentinel.
+	key := driverCountKey{ProbeID: 1, TGID: 0, TID: 4243, NpuDev: driverNoDevice}
+	labels := source.baseLabels(probe, key)
+
+	if labels["device"] == "davinci0" {
+		t.Fatal("unread device id must not be reported as davinci0")
+	}
+	if labels["device"] != "unknown" {
+		t.Fatalf("device=%q want unknown when no pid/device evidence exists", labels["device"])
+	}
+	if labels["device_source"] != "" {
+		t.Fatalf("device_source=%q want empty for an unattributed sample", labels["device_source"])
+	}
+	if labels["confidence"] == "high" {
+		t.Fatal("unattributed sample must not claim high confidence")
+	}
 }
 
 func TestDriverMetricCatalogCoversRequestedMetrics(t *testing.T) {
