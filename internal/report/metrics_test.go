@@ -149,7 +149,7 @@ func TestLoadMetricsFiltersContextSeriesAndTracksProjection(t *testing.T) {
 			t.Fatalf("context-only series leaked into chart projection: %s", series.Name)
 		}
 	}
-	if !strings.Contains(strings.Join(data.Warnings, " "), "已截断 1") {
+	if !strings.Contains(strings.Join(data.Warnings, " "), "已按来源公平截断 1") {
 		t.Fatalf("missing truncation warning: %v", data.Warnings)
 	}
 }
@@ -479,4 +479,53 @@ func itoa(value int64) string {
 		value /= 10
 	}
 	return string(buf[pos:])
+}
+
+// Regression: a plain head-of-list truncation dropped every msprof series
+// because driver-ebpf alone exceeded the budget, so a whole device-side source
+// silently vanished from the report.
+func TestLoadMetricsTruncatesFairlyAcrossSources(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "metrics.jsonl")
+	var points []metrics.Point
+	// Many driver series to exhaust the budget, plus a few msprof ones.
+	for i := 0; i < 40; i++ {
+		p := metrics.Counter("npu_ioctl_total", "count", float64(i), map[string]string{"handler": "h" + itoa(int64(i))})
+		p.Source = "driver-ebpf"
+		p.MonoNS = int64(i+1) * 1e9
+		p.WallNS = int64(i+1) * 1e9
+		points = append(points, p)
+	}
+	for i := 0; i < 3; i++ {
+		p := metrics.Gauge("npu_ai_core_mac_ratio", "ratio", 0.1, map[string]string{"core": "Core" + itoa(int64(i))})
+		p.Source = "msprof"
+		p.Device = "NPU-0"
+		p.MonoNS = int64(i+1) * 1e9
+		p.WallNS = int64(i+1) * 1e9
+		points = append(points, p)
+	}
+	writeMetricPoints(t, path, points)
+
+	data, err := LoadMetrics(path, MetricsOptions{MaxSeries: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var msprof, driver int
+	for _, series := range data.Series {
+		switch series.Source {
+		case "msprof":
+			msprof++
+		case "driver-ebpf":
+			driver++
+		}
+	}
+	if msprof == 0 {
+		t.Fatalf("msprof must keep at least one series under truncation, got %+v", data.Series)
+	}
+	if driver == 0 {
+		t.Fatal("driver-ebpf should also keep a share")
+	}
+	if len(data.Series) > 5 {
+		t.Fatalf("limit exceeded: %d", len(data.Series))
+	}
 }

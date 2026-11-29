@@ -248,10 +248,34 @@ func LoadMetrics(path string, opts MetricsOptions) (*MetricsData, error) {
 	data.EligibleSeries = len(keys)
 	if len(keys) > opts.MaxSeries {
 		data.TruncatedSeries = len(keys) - opts.MaxSeries
+		// Truncate fairly across sources. A plain head-of-list cut silently
+		// dropped every msprof series because driver-ebpf alone filled the
+		// budget, so a whole device-side source vanished from the report while
+		// the run looked complete.
+		keys = fairTruncate(keys, bySeries, opts.MaxSeries)
+		total := map[string]int{}
+		kept := map[string]int{}
+		for _, key := range eligible {
+			total[bySeries[key].point.Source]++
+		}
+		for _, key := range keys {
+			kept[bySeries[key].point.Source]++
+		}
+		dropped := map[string]int{}
+		for source, count := range total {
+			if count > kept[source] {
+				dropped[source] = count - kept[source]
+			}
+		}
 		data.Warnings = append(data.Warnings, fmt.Sprintf(
-			"metrics series 数量 %d 超过上限 %d，已截断 %d；另有 %d 个 `_created`/`_info` 仅保留在原始 metrics.jsonl，不进入图表",
+			"metrics series 数量 %d 超过上限 %d，已按来源公平截断 %d；另有 %d 个 `_created`/`_info` 仅保留在原始 metrics.jsonl，不进入图表",
 			data.EligibleSeries, opts.MaxSeries, data.TruncatedSeries, data.FilteredSeries))
-		keys = keys[:opts.MaxSeries]
+		for source, count := range dropped {
+			if count > 0 {
+				data.Warnings = append(data.Warnings, fmt.Sprintf(
+					"source %s 有 %d 条序列因上限未进入图表（原始数据仍在 metrics.jsonl）", source, count))
+			}
+		}
 	}
 	for _, key := range keys {
 		agg := bySeries[key]
@@ -563,10 +587,11 @@ func metricPriority(name string) int {
 		"orinfer_requests_running", "orinfer_requests_waiting",
 		"orinfer_request_time_to_first_token", "orinfer_request_latency",
 		"orinfer_generated_tokens", "orinfer_prompt_tokens",
-		"npu_aicore", "npu_hbm", "npu_power", "npu_temperature",
-		"npu_aivector", "npu_aicpu", "npu_ctrlcpu", "npu_vectorcore",
+		"npu_aicore", "npu_ai_core", "npu_hbm", "npu_power", "npu_temperature",
+		"npu_aivector", "npu_ai_vector_core", "npu_aicpu", "npu_ctrlcpu", "npu_vectorcore",
 		"npu_soc", "npu_ndie", "npu_sfp", "npu_voltage", "npu_pcie",
-		"npu_hccs", "npu_health",
+		"npu_hccs", "npu_health", "npu_process_memory", "npu_topology", "npu_device_cpu",
+		"npu_platform",
 		"vllm_requests_running", "vllm_requests_waiting", "vllm_kv_cache", "vllm_gpu_cache",
 		"vllm:num_requests_running", "vllm:num_requests_waiting",
 		"vllm:kv_cache_usage_perc", "vllm:gpu_cache_usage_perc",
@@ -624,4 +649,71 @@ func estimateCoverage(series []MetricSeries, intervalMS, durationMS float64) flo
 		return 0
 	}
 	return coverage
+}
+
+// fairTruncate keeps the priority order but reserves a share for every source,
+// so no source disappears entirely. Within a source, higher priority wins.
+//
+// Order: take one series from each source in turn (in the original, priority
+// sorted order), then fill the remaining budget in plain priority order.
+func fairTruncate(keys []string, bySeries map[string]*metricSeriesAgg, limit int) []string {
+	if limit <= 0 || len(keys) <= limit {
+		return keys
+	}
+	bySource := map[string][]string{}
+	sourceOrder := make([]string, 0, 8)
+	for _, key := range keys {
+		source := bySeries[key].point.Source
+		if _, seen := bySource[source]; !seen {
+			sourceOrder = append(sourceOrder, source)
+		}
+		bySource[source] = append(bySource[source], key)
+	}
+	chosen := make(map[string]bool, limit)
+	out := make([]string, 0, limit)
+	// Round-robin first: guarantees each source at least one series.
+	for round := 0; len(out) < limit; round++ {
+		progressed := false
+		for _, source := range sourceOrder {
+			if round >= len(bySource[source]) {
+				continue
+			}
+			if len(out) >= limit {
+				break
+			}
+			key := bySource[source][round]
+			if chosen[key] {
+				continue
+			}
+			chosen[key] = true
+			out = append(out, key)
+			progressed = true
+		}
+		if !progressed {
+			break
+		}
+	}
+	// Then fill in strict priority order with whatever remains.
+	if len(out) < limit {
+		for _, key := range keys {
+			if len(out) >= limit {
+				break
+			}
+			if chosen[key] {
+				continue
+			}
+			chosen[key] = true
+			out = append(out, key)
+		}
+	}
+	// Restore priority order for deterministic rendering.
+	ordered := make([]string, 0, len(out))
+	seen := make(map[string]bool, len(out))
+	for _, key := range keys {
+		if chosen[key] && !seen[key] {
+			seen[key] = true
+			ordered = append(ordered, key)
+		}
+	}
+	return ordered
 }

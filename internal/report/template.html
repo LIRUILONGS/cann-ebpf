@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -3870,6 +3870,8 @@ function buildMetricGroupBuckets(group, minT, maxT) {
 function metricSourceLabel(source) {
   const lower = String(source || '').toLowerCase();
   if (lower.includes('dcmi')) return 'DCMI 设备';
+  if (lower.includes('msprof')) return 'AI Core 设备（msprof）';
+  if (lower.includes('platform')) return '平台版本';
   if (lower.includes('npu-smi')) return 'HCCS 链路';
   if (lower.includes('driver')) return '驱动 hook';
   if (lower.includes('prometheus')) return 'Orinfer';
@@ -3915,6 +3917,23 @@ function metricCategoryInfo(source) {
 </table>
 <p>先看 npu_driver_metric_status 和 npu_driver_bpf_* 确认采集链路健康；counter 先转 Δ/s，histogram 看 p50/p95/p99。完整 33 个 probe 说明见 docs/METRICS-HOOKS.md。</p>`
   };
+  if (lower.includes('msprof')) return {
+    title: 'AI Core 逐核指标矩阵',
+    note: '来自 msprof system profiling（sample-based，设备级聚合）：每行一个 AI Core 或 AI Vector Core，列是 mac/scalar/mte1/mte2/fixpipe/icache_miss 等 pipe 占用。它由 msprof 在设备侧采样得到，不含 host 调用耗时；同一张卡上的所有进程混在一起，不能归因到单个请求或 PID。',
+    detail: `<table class="metrics-hook-table">
+<tr><th>子类</th><th>指标</th><th>怎么看</th></tr>
+<tr><td>Cube 侧</td><td>npu_ai_core_mac_ratio、npu_ai_core_scalar_ratio、npu_ai_core_fixpipe_ratio</td><td>mac 高说明矩阵单元忙；scalar 长期偏高通常是循环/索引开销压过算力</td></tr>
+<tr><td>搬运</td><td>npu_ai_core_mte1_ratio、npu_ai_core_mte2_ratio</td><td>mte2 高而 mac 低 = 等数据，瓶颈在 HBM/L2 带宽而不是算力</td></tr>
+<tr><td>取指</td><td>npu_ai_core_icache_miss_rate</td><td>持续 >20% 说明指令缓存失效频繁，算子过多或代码布局差</td></tr>
+<tr><td>向量核</td><td>npu_ai_vector_core_vec_ratio、_mte3_ratio、_memory_bound</td><td>memory_bound >1.5 表示访存受限，对照 npu_hbm_bandwidth_util_ratio 确认</td></tr>
+</table>
+<p>数据源是 msprof，需要 CANN toolkit（通常在工作负载容器内）。采样窗口有成本，默认低频轮转；算子级明细需在维护窗口重启业务后用 msprof app profiling 采集。</p>`
+  };
+  if (lower.includes('platform')) return {
+    title: '平台版本（兼容性矩阵）',
+    note: 'driver / firmware / ascendhal / kernel / 架构。一次运行的数据只有在该矩阵一致时才可横向比较；CANN 小版本之间行为会变（例如 msprof --pid 在 9.0.1 崩溃、9.2.0 可用）。',
+    detail: `<p>该指标恒为 1，版本信息在标签里，用于报告自证采集环境；缺失的字段表示该主机没有对应文件，不是空串。</p>`
+  };
   if (lower.includes('prometheus')) return {
     title: 'Orinfer 推理指标矩阵',
     note: '来自 Orinfer /metrics 的进程内指标：请求、队列、token、KV cache 等；和 host span、驱动 hook 对齐看，才能区分“排队慢”还是“执行慢”。'
@@ -3933,9 +3952,10 @@ function metricCategoryInfo(source) {
 function metricsSectionRank(source) {
   const lower = String(source || '').toLowerCase();
   if (lower === 'dcmi' || lower.includes('dcmi')) return 0;
-  if (lower.includes('hccs') || lower.includes('npu-smi')) return 1;
-  if (lower.includes('driver')) return 2;
-  if (lower.includes('proc') || lower.includes('cgroup')) return 3;
+  if (lower.includes('msprof')) return 1;
+  if (lower.includes('hccs') || lower.includes('npu-smi')) return 2;
+  if (lower.includes('driver')) return 3;
+  if (lower.includes('proc') || lower.includes('cgroup')) return 4;
   if (lower.includes('prometheus') || lower.includes('orinfer') || lower.includes('vllm')) return 4;
   if (lower.includes('system') || lower.includes('node') || lower.includes('host')) return 5;
   return 6;
@@ -3965,6 +3985,18 @@ function metricSubcategoryInfo(source, name) {
     if (metric.includes('tx_') || metric.includes('rx_')) {
       return { key: 'link-traffic', title: '链路流量', order: 20, note: 'tx/rx 包数与字节数的累计 counter；先转 Δ/s，再看 8×7 lane 是否倾斜。' };
     }
+  }
+  if (lowerSource.includes('msprof')) {
+    if (metric.includes('vector_core')) {
+      return { key: 'vector-core', title: 'AI Vector Core', order: 20, note: '向量核各 pipe 与访存受限程度；memory_bound 高说明瓶颈在带宽。' };
+    }
+    if (metric.includes('icache')) {
+      return { key: 'icache', title: '取指与指令缓存', order: 30, note: 'icache 缺失率；持续偏高说明指令取指受限。' };
+    }
+    return { key: 'ai-core', title: 'AI Core pipeline', order: 10, note: 'Cube 侧 mac/scalar/fixpipe 与搬运 mte1/mte2 的占用；先看 mac 与 mte2 的比例判断算力还是带宽受限。' };
+  }
+  if (lowerSource.includes('platform')) {
+    return { key: 'versions', title: '版本矩阵', order: 10, note: 'driver/firmware/ascendhal/kernel/架构；跨版本数据不可直接比较。' };
   }
   if (lowerSource.includes('driver')) {
     if (metric.startsWith('npu_driver_')) {
