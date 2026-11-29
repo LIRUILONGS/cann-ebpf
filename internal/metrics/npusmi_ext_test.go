@@ -79,9 +79,33 @@ func extFixtureFor(subcommand string) string {
 		return extVoltFixture
 	case "pcie-err":
 		return extPCIeFixture
+	case "sensors":
+		return extSensorsFixture
+	case "proc-mem":
+		return extProcMemFixture
+	case "topo":
+		return extTopoFixture
 	}
 	return ""
 }
+
+const extTopoFixture = `
+	   NPU0       NPU1       NPU2       CPU Affinity
+NPU0       X          HCCS       HCCS       144-167
+NPU1       HCCS       X          HCCS       0-23
+NPU2       HCCS       HCCS       X          144-167
+`
+
+const extProcMemFixture = `
+	Process id:2796550 Process name:orinfer           Process memory(MB):57596
+`
+
+const extSensorsFixture = `
+	Soc Max Temperature (C)        : 41
+	SFP Temperature (C)            : 39
+	NDIE Temperature (C)           : 41
+	HBM Temperature (C)            : 38
+`
 
 func extRunner(t *testing.T) CommandRunner {
 	return func(_ context.Context, name string, args ...string) ([]byte, error) {
@@ -91,7 +115,10 @@ func extRunner(t *testing.T) CommandRunner {
 		if len(args) == 1 && args[0] == "info" {
 			return []byte(extSummaryFixture), nil
 		}
-		if len(args) == 5 && args[0] == "info" && args[1] == "-t" {
+		if len(args) == 3 && args[0] == "info" && args[1] == "-t" && args[2] == "topo" {
+			return []byte(extTopoFixture), nil
+		}
+		if (len(args) == 5 || len(args) == 7) && args[0] == "info" && args[1] == "-t" {
 			fixture := extFixtureFor(args[2])
 			if fixture == "" {
 				return nil, errors.New("unexpected type " + args[2])
@@ -187,6 +214,12 @@ func TestNPUSmiExtendedSourcePartialFailureIsWarning(t *testing.T) {
 		}
 		if len(args) == 5 && args[2] == "volt" {
 			return []byte(extVoltFixture), nil
+		}
+		if len(args) == 7 && args[2] == "proc-mem" {
+			return []byte(extProcMemFixture), nil
+		}
+		if len(args) == 3 && args[2] == "topo" {
+			return []byte(extTopoFixture), nil
 		}
 		return nil, errors.New("unexpected args")
 	}

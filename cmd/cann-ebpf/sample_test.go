@@ -76,7 +76,8 @@ func TestBuildSampleSourcesProcOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(sources) != 1 || sources[0].Name() != "proc" {
+	// Platform identity is always first, so proc-only yields two sources.
+	if len(sources) != 2 || sources[0].Name() != "platform" || sources[1].Name() != "proc" {
 		t.Fatalf("sources=%v", sources)
 	}
 }
@@ -86,12 +87,12 @@ func TestBuildSampleSourcesSystemOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(sources) != 1 || sources[0].Name() != "system" {
+	if len(sources) != 2 || sources[0].Name() != "platform" || sources[1].Name() != "system" {
 		t.Fatalf("sources=%v", sources)
 	}
-	systemSource, ok := sources[0].(*metrics.SystemSource)
+	systemSource, ok := sources[1].(*metrics.SystemSource)
 	if !ok {
-		t.Fatalf("source type=%T", sources[0])
+		t.Fatalf("source type=%T", sources[1])
 	}
 	if systemSource.ProcRoot != "/proc" || systemSource.SysRoot != "/sys" {
 		t.Fatalf("system roots=%q/%q", systemSource.ProcRoot, systemSource.SysRoot)
@@ -106,11 +107,11 @@ func TestBuildSampleSourcesSystemWithProc(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(sources) != 2 || sources[0].Name() != "proc" || sources[1].Name() != "system" {
+	if len(sources) != 3 || sources[0].Name() != "platform" || sources[1].Name() != "proc" || sources[2].Name() != "system" {
 		t.Fatalf("sources=%v", sources)
 	}
-	if _, ok := sources[1].(*metrics.SystemSource); !ok {
-		t.Fatalf("system source type=%T", sources[1])
+	if _, ok := sources[2].(*metrics.SystemSource); !ok {
+		t.Fatalf("system source type=%T", sources[2])
 	}
 }
 

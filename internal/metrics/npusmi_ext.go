@@ -3,7 +3,9 @@ package metrics
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strconv"
+	"sync"
 	"time"
 
 	"cann-ebpf/internal/hardware"
@@ -20,6 +22,15 @@ var npusmiExtendedTypeOrder = []string{
 	"ecc-enable",
 	"volt",
 	"pcie-err",
+	"sensors",
+}
+
+// npusmiChipScopedTypes are the subcommands that require the chip id (-c 0).
+// This npu-smi version rejects -c for -t common but requires it for -t sensors,
+// so the flag cannot be added uniformly.
+var npusmiChipScopedTypes = map[string]bool{
+	"sensors": true,
+	"hccs":    true,
 }
 
 // npusmiExtendedParsers maps a subcommand type to its text parser.
@@ -31,6 +42,7 @@ var npusmiExtendedParsers = map[string]func([]byte) (hardware.Sample, error){
 	"ecc-enable": hardware.ParseNPUSmiECCEnable,
 	"volt":       hardware.ParseNPUSmiVolt,
 	"pcie-err":   hardware.ParseNPUSmiPCIeErr,
+	"sensors":    hardware.ParseNPUSmiSensors,
 }
 
 // NPUSmiExtendedSource collects the P0 hardware metrics that the single
@@ -54,6 +66,10 @@ type NPUSmiExtendedSource struct {
 	Every    time.Duration
 	Deadline time.Duration
 	Runner   CommandRunner
+
+	// Topology is static; collect it once and reuse.
+	topoOnce   bool
+	topoPoints []Point
 }
 
 // NewNPUSmiExtendedSource creates an extended npu-smi source. command may be
@@ -121,31 +137,119 @@ func (s *NPUSmiExtendedSource) Collect(ctx context.Context) ([]Point, []string, 
 		}
 	}
 
-	var samples []hardware.Sample
-	for _, device := range devices {
-		base := hardware.Sample{Schema: hardware.SampleSchemaV1, DeviceID: device, Source: "npu-smi"}
-		parsedAny := false
-		for _, subcommand := range types {
-			parse := npusmiExtendedParsers[subcommand]
-			raw, err := runner(ctx, s.Command, "info", "-t", subcommand, "-i", strconv.Itoa(device))
-			if err != nil {
-				warnings = append(warnings, fmt.Sprintf("npu-smi -t %s -i %d: %v", subcommand, device, err))
-				continue
-			}
-			parsed, err := parse(raw)
-			if err != nil {
-				warnings = append(warnings, fmt.Sprintf("npu-smi -t %s -i %d parse: %v", subcommand, device, err))
-				continue
-			}
-			hardware.MergeSample(&base, parsed)
-			parsedAny = true
+	// Devices are collected concurrently. Sequential collection runs
+	// len(types)*len(devices) npu-smi processes (7 x 8 = 56, roughly 30s), which
+	// overruns the sample deadline and silently truncates the last device --
+	// observed as `npu-smi -t pcie-err -i 7: signal: killed`, leaving 7 of 8
+	// cards with PCIe values. A bounded worker pool keeps one slow device from
+	// dropping the others and surfaces per-device failures explicitly.
+	if !s.topoOnce {
+		wanted := make(map[int]bool, len(devices))
+		for _, device := range devices {
+			wanted[device] = true
 		}
-		if parsedAny {
-			samples = append(samples, base)
+		topoPoints, topoWarn := collectTopo(ctx, runner, s.Command, wanted)
+		s.topoPoints = topoPoints
+		warnings = append(warnings, topoWarn...)
+		s.topoOnce = true
+	}
+
+	const maxParallel = 4
+	sem := make(chan struct{}, maxParallel)
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	samples := make([]hardware.Sample, len(devices))
+	parsed := make([]bool, len(devices))
+	var procMemPoints []Point
+	for index, device := range devices {
+		wg.Add(1)
+		go func(index, device int) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+
+			base := hardware.Sample{Schema: hardware.SampleSchemaV1, DeviceID: device, Source: "npu-smi"}
+			parsedAny := false
+			local := make([]string, 0, len(types))
+			for _, subcommand := range types {
+				parse := npusmiExtendedParsers[subcommand]
+				args := []string{"info", "-t", subcommand, "-i", strconv.Itoa(device)}
+				if npusmiChipScopedTypes[subcommand] {
+					args = append(args, "-c", "0")
+				}
+				raw, err := runner(ctx, s.Command, args...)
+				if err != nil {
+					local = append(local, fmt.Sprintf("npu-smi -t %s -i %d: %v", subcommand, device, err))
+					continue
+				}
+				parsedOne, err := parse(raw)
+				if err != nil {
+					local = append(local, fmt.Sprintf("npu-smi -t %s -i %d parse: %v", subcommand, device, err))
+					continue
+				}
+				hardware.MergeSample(&base, parsedOne)
+				parsedAny = true
+			}
+
+			procPoints, procWarn := collectProcMem(ctx, runner, s.Command, device)
+			local = append(local, procWarn...)
+
+			mu.Lock()
+			samples[index] = base
+			parsed[index] = parsedAny
+			procMemPoints = append(procMemPoints, procPoints...)
+			warnings = append(warnings, local...)
+			mu.Unlock()
+		}(index, device)
+	}
+	wg.Wait()
+
+	collected := samples[:0]
+	for index := range samples {
+		if parsed[index] {
+			collected = append(collected, samples[index])
 		}
 	}
-	if len(samples) == 0 {
+	if len(collected) == 0 {
 		return nil, warnings, fmt.Errorf("npu-smi extended: no device metrics parsed")
 	}
-	return hardwareSamplesToPoints("npu-smi", samples), warnings, nil
+	if len(collected) != len(devices) {
+		warnings = append(warnings, fmt.Sprintf(
+			"npu-smi extended: %d of %d devices produced data; missing devices are absent, not zero",
+			len(collected), len(devices)))
+	}
+	points := hardwareSamplesToPoints("npu-smi", collected)
+	points = append(points, procMemPoints...)
+	points = append(points, s.topoPoints...)
+	return points, warnings, nil
+}
+
+// procMemLine matches `Process id:2796550 Process name:orinfer  Process memory(MB):57596`.
+var procMemLine = regexp.MustCompile(`Process id:(\d+)\s+Process name:(\S+)\s+Process memory\(MB\):(\d+)`)
+
+// collectProcMem reads `npu-smi info -t proc-mem -i N -c 0`.
+//
+// The per-process HBM footprint is the only place npu-smi attributes memory to a
+// process; it is emitted as bytes under a pid/process label so it can be joined
+// with the process metrics. A missing or empty result is not an error: a device
+// with no running process legitimately reports nothing.
+func collectProcMem(ctx context.Context, runner CommandRunner, command string, device int) ([]Point, []string) {
+	raw, err := runner(ctx, command, "info", "-t", "proc-mem", "-i", strconv.Itoa(device), "-c", "0")
+	if err != nil {
+		return nil, []string{fmt.Sprintf("npu-smi -t proc-mem -i %d: %v", device, err)}
+	}
+	var points []Point
+	for _, match := range procMemLine.FindAllStringSubmatch(string(raw), -1) {
+		mb, convErr := strconv.ParseFloat(match[3], 64)
+		if convErr != nil {
+			continue
+		}
+		point := Gauge("npu_process_memory_bytes", "bytes", mb*1024*1024, map[string]string{
+			"pid": match[1], "process": match[2], "device": fmt.Sprintf("NPU-%d", device),
+		})
+		point.Source = "npu-smi"
+		point.Device = fmt.Sprintf("NPU-%d", device)
+		points = append(points, point)
+	}
+	return points, nil
 }

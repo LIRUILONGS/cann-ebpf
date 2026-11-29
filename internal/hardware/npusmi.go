@@ -530,3 +530,32 @@ func MergeSample(dst *Sample, src Sample) {
 		dst.ECCEnabled = src.ECCEnabled
 	}
 }
+
+// ParseNPUSmiSensors parses `npu-smi info -t sensors -i N -c 0`. The chip id is
+// required for this subcommand (unlike -t common, which rejects it), and it
+// reports the per-die temperatures that the summary table does not break out.
+func ParseNPUSmiSensors(data []byte) (Sample, error) {
+	kv := parseNPUSmiKV(data)
+	sample := npusmiBase(kv)
+	found := false
+	set := func(dst **float64, aliases ...string) {
+		raw, ok := kv.exact(aliases...)
+		if !ok {
+			return
+		}
+		value, ok := parseNPUSmiFloat(raw)
+		if !ok {
+			return
+		}
+		*dst = floatPtr(value)
+		found = true
+	}
+	set(&sample.SocTempC, "socmaxtemperature", "soctemperature")
+	set(&sample.SFPTempC, "sfptemperature")
+	set(&sample.NDieTempC, "ndietemperature")
+	set(&sample.HBMTempC, "hbmthermal", "hbmtemperature")
+	if !found {
+		return Sample{}, fmt.Errorf("npu-smi sensors: no temperature fields found")
+	}
+	return sample, nil
+}

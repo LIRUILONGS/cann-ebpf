@@ -62,6 +62,10 @@ type sampleConfig struct {
 	DCMIExtInterval time.Duration
 	HCCS            bool
 	HCCSInterval    time.Duration
+	MSProf          bool
+	MSProfContainer string
+	MSProfInterval  time.Duration
+	MSProfDevices   []int
 	System          bool
 	PIDs            []int
 	Cgroups         []string
@@ -136,6 +140,10 @@ func parseSampleArgs(args []string) (*sampleConfig, error) {
 	dcmiExtInterval := fs.Duration("dcmi-ext-interval", 10*time.Second, "DCMI extended sampling interval (minimum 5s)")
 	hccs := fs.Bool("hccs", false, "sample passive HCCS lane counters via npu-smi info -t hccs -i N -c 0 (30s interval)")
 	hccsInterval := fs.Duration("hccs-interval", 30*time.Second, "HCCS passive sampling interval (minimum 10s; 10s is diagnostic only)")
+	msprof := fs.Bool("msprof", false, "sample AI Core pipe utilisation via msprof system profiling (sample-based; attaches to a running device, no restart)")
+	msprofContainer := fs.String("msprof-container", "", "docker container that holds the CANN toolkit (msprof runs inside it); empty runs msprof on the host")
+	msprofInterval := fs.Duration("msprof-interval", 60*time.Second, "msprof sampling interval (minimum 30s)")
+	msprofDevices := fs.String("msprof-devices", "", "comma separated device ids for msprof (empty = 0..7)")
 	system := fs.Bool("system", false, "sample host metrics from procfs and sysfs")
 	var pids repeatInts
 	fs.Var(&pids, "pid", "process id to sample from /proc (repeatable)")
@@ -164,6 +172,21 @@ func parseSampleArgs(args []string) (*sampleConfig, error) {
 	if *hccsInterval <= 0 {
 		return nil, fmt.Errorf("--hccs-interval must be > 0")
 	}
+	if *msprofInterval <= 0 {
+		return nil, fmt.Errorf("--msprof-interval must be > 0")
+	}
+	var msprofDeviceIDs []int
+	for _, raw := range strings.Split(*msprofDevices, ",") {
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			continue
+		}
+		id, err := strconv.Atoi(raw)
+		if err != nil || id < 0 {
+			return nil, fmt.Errorf("--msprof-devices: invalid device id %q", raw)
+		}
+		msprofDeviceIDs = append(msprofDeviceIDs, id)
+	}
 	for _, pattern := range include {
 		if _, err := regexp.Compile(pattern); err != nil {
 			return nil, fmt.Errorf("--include %q: %w", pattern, err)
@@ -187,6 +210,7 @@ func parseSampleArgs(args []string) (*sampleConfig, error) {
 		Driver: *driver,
 		DCMI:   *dcmi, DCMIExt: *dcmiExt, DCMIExtInterval: *dcmiExtInterval,
 		NPUSMI: *npuSMI, NPUSMIExt: *npuSMIExt, HCCS: *hccs, HCCSInterval: *hccsInterval,
+		MSProf: *msprof, MSProfContainer: *msprofContainer, MSProfInterval: *msprofInterval, MSProfDevices: msprofDeviceIDs,
 		System: *system, PIDs: append([]int(nil), pids...),
 		Cgroups: append([]string(nil), cgroups...), Prometheus: specs,
 		Include: append([]string(nil), include...), JSON: *jsonOut,
@@ -221,7 +245,7 @@ func parsePrometheusSpec(value string) (prometheusSpec, error) {
 }
 
 func buildSampleSources(config *sampleConfig) ([]metrics.Source, error) {
-	explicit := config.Driver || config.DCMI || config.DCMIExt || config.NPUSMI || config.NPUSMIExt || config.HCCS || config.System || len(config.PIDs) > 0 || len(config.Cgroups) > 0 || len(config.Prometheus) > 0
+	explicit := config.Driver || config.DCMI || config.DCMIExt || config.NPUSMI || config.NPUSMIExt || config.HCCS || config.MSProf || config.System || len(config.PIDs) > 0 || len(config.Cgroups) > 0 || len(config.Prometheus) > 0
 	useDCMI := config.DCMI && !config.DCMIExt
 	useDCMIExt := config.DCMIExt
 	useNPUSMI := config.NPUSMI
@@ -267,6 +291,14 @@ func buildSampleSources(config *sampleConfig) ([]metrics.Source, error) {
 	if config.HCCS {
 		// HCCS hccs is passive counter reading, not the active hccs-bw profile.
 		sources = append(sources, metrics.NewNPUSmiHCCSSource("npu-smi", nil, config.HCCSInterval, 60*time.Second))
+	}
+	// Platform identity is always recorded: without the driver/firmware/kernel
+	// versions a run's numbers are not comparable across upgrades.
+	sources = append(sources, metrics.NewPlatformSource("", "", 60*time.Second, 5*time.Second))
+	if config.MSProf {
+		// msprof system profiling attaches to a running device via the CANN
+		// toolkit, which normally lives inside the workload container.
+		sources = append(sources, metrics.NewMSProfSource(config.MSProfContainer, "", config.MSProfDevices, config.MSProfInterval, 120*time.Second))
 	}
 	if len(config.PIDs) > 0 {
 		sources = append(sources, metrics.NewProcSource(config.PIDs, "/proc", config.Interval, 2*time.Second))
