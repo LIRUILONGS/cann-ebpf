@@ -45,12 +45,44 @@ func TestRenderMetricsMatrixUsesGroupedView(t *testing.T) {
 	}
 	text := string(out)
 	for _, needle := range []string{
-		"指标矩阵",
-		"id=\"metricsMatrix\"",
-		"id=\"metricsSourceTabs\"",
-		"id=\"metricDetailCanvas\"",
+		"指标矩阵 · 按来源与语义子类独立展示",
+		"metrics-section-list",
+		"metrics-panel-list",
+		"metricSubcategoryInfo",
+		"利用率 / 频率",
+		"HBM / 温度 / 功耗",
+		"ECC / PCIe / 健康",
+		"链路状态",
+		"链路流量",
+		"链路错误",
+		"采集器健康",
+		"ioctl 入口",
+		"HDC 通道",
+		"任务门铃",
+		"DMA / IOVA",
+		"SVM / xsmem / mmap",
+		"队列 / 准入",
+		"请求延迟 / TTFT",
+		"Token / 吞吐",
+		"批处理 / 前缀缓存",
+		"CPU / 调度 / 线程",
+		"内存 / 缺页",
+		"IO / 文件描述符",
+		"CPU / 负载 / 压力",
+		"磁盘 / IO 压力",
+		"网络",
+		"metrics-panel-matrix",
+		"metrics-panel-detail",
+		"metrics-dcmi-guide",
+		"每列一张卡",
+		"AICore 对应",
+		"drawDcmiUtilClockMatrix",
+		"metricsSectionHit",
 		"按“来源 + 指标名 + 单位”归并为组",
-		"每行一条组均值曲线",
+		"metricQuantileSorted",
+		"median/MAD",
+		"p25–p75",
+		"metrics-section-crosshair",
 		"counter 已转 Δ/s",
 		"counterRatePoints",
 		"样本不足",
@@ -61,6 +93,11 @@ func TestRenderMetricsMatrixUsesGroupedView(t *testing.T) {
 	}
 	if strings.Contains(text, "id=\"metricSeries") {
 		t.Fatal("old per-series canvas must not be emitted")
+	}
+	for _, obsolete := range []string{"metricsSourceTabs", "metrics-source-tab", "renderMetricsSourceTabs"} {
+		if strings.Contains(text, obsolete) {
+			t.Fatalf("tab-based metric view must not remain: %q", obsolete)
+		}
 	}
 }
 

@@ -216,9 +216,15 @@ type MetricStat struct {
 - 这是 series 级统计，不是 request 级统计；不能据此宣称单个请求的关键路径或尾延迟归因。
 - `MetricStat` 在 `LoadMetrics` 阶段基于 `metrics.jsonl` 的原始 series 计算；报告后续按 span 窗口裁剪/重排绘图序列时，不重新计算统计值。
 
-指标矩阵按“来源 + 指标名 + 单位”归并；每行一条组均值曲线，纵轴按本行 min–max 归一化，
-counter 先转 Δ/s，样本不足（少于 2 个有效点）的组只标注、不画线。默认“按变化排序”，
-优先展示变化最大的组；也可切换“按来源排序”。优先展示的指标包括：
+指标矩阵按“来源 + 指标名 + 单位”归并，并按来源拆成六个同页独立区块；每个来源内部再按语义
+拆成独立子矩阵（DCMI：利用率/频率、HBM/温度/功耗、ECC/PCIe/健康；HCCS：链路状态、链路流量、
+链路错误；驱动：采集器健康、ioctl、HDC、任务门铃、DMA/IOVA、SVM/xsmem/mmap；Orinfer：队列/准入、
+请求延迟/TTFT、Token/吞吐、批处理/前缀缓存；进程：CPU/调度/线程、内存/缺页、IO/文件描述符；
+主机：CPU/负载/压力、内存、磁盘/IO 压力、网络），不同量纲不混画。
+每行显示 p50 实线、p25–p75 带和 p95 虚线。纵轴使用组内 median/MAD 的 robust z（clamp ±3σ），
+行左侧标注实际 min–max 与样本数 `n`；counter 先转 Δ/s，`n<10` 的组只画散点。所有子矩阵共享
+同一时间点的悬停十字线，但选中行各自独立。默认“按变化排序”，优先展示 robust 偏离最大的组；
+也可切换“按原始顺序”。优先展示的指标包括：
 
 - `npu_aicore_utilization_ratio`
 - `npu_hbm_used_ratio`

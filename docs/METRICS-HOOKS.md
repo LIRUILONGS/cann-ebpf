@@ -1,7 +1,7 @@
 # 指标与 hook 语义：DCMI / NPU-smi HCCS / driver-ebpf
 
 本文说明报告里三个底层指标源各自“挂在哪里、代表什么、应该怎么画”。
-报告中的指标矩阵按 source 分开渲染，不把 DCMI、HCCS、驱动 hook、进程和主机指标混在一张图里。
+报告中的指标矩阵按 source 拆成六个同页独立区块（DCMI、HCCS、驱动 hook、进程、Orinfer、主机），每个来源内部再按语义拆成独立子矩阵：DCMI（利用率/频率、HBM/温度/功耗、ECC/PCIe/健康）、HCCS（链路状态/流量/错误）、驱动（采集器健康/ioctl/HDC/任务门铃/DMA-IOVA/内存映射）、Orinfer（队列/准入、请求延迟/TTFT、Token/吞吐、批处理/前缀缓存）、进程（CPU/调度/线程、内存/缺页、IO/文件描述符）、主机（CPU/负载/压力、内存、磁盘/IO 压力、网络）。不同来源、不同语义或不同量纲的指标不混在一张图里，也不使用 tab。每个子类拥有独立的矩阵、选中行和详情曲线；矩阵行使用组内 median/MAD 的 robust z（clamp ±3σ），画 p50、p25–p75 和 p95，并标注实际 min–max 与样本数。悬停任一子矩阵时，所有子矩阵共享同一时间点的十字线；选中行仍各自独立。
 
 ## 0. 先分清三层
 
@@ -16,6 +16,8 @@ host span（`attach` 的 `spans.jsonl`）和内核栈（`stacks.folded`）是另
 ## 1. DCMI：设备级 38 项
 
 DCMI 是设备管理接口，不是算子 profiler。它能证明“设备状态”，不能证明“某个 kernel 的算力利用率”。
+
+报告中的 DCMI“利用率/频率”子类采用“指标 × 8 卡”网格：行是 10 个 DCMI 指标，列是 NPU-0 … NPU-7，每个小格是该卡该指标的时间曲线（横轴 0–60s、纵轴该行实际值，行内同量程）。`npu_aicore_utilization_ratio`、`npu_aicore_clock_mhz`、`npu_aicore_clock_max_mhz`、`npu_aicore_clock_ratio` 对应 AICore；采集通路是 `dcmi_probe_ext`（npu-smi 设备接口），不是 eBPF uprobe/kprobe hook，driver hook 只采驱动事件。
 
 | 组 | 指标 | 怎么看 |
 |---|---|---|

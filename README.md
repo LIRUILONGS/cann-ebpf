@@ -2,6 +2,8 @@
 
 CANN / vLLM-Ascend 的**主机侧只读观测工具**：用 eBPF uprobe 记录 host 侧 CANN 调用和阻塞，用 `sample` 采指标，用 `report` 生成离线 HTML。
 
+> 在线演示（GitHub Pages）：<https://liruilongs.github.io/cann-ebpf/> — 用真实 10 分钟 run 数据渲染 68 张指标图表。
+
 ## 能做什么
 
 | 能力 | 命令 | 说明 |
@@ -213,6 +215,194 @@ cann-ebpf report-once $PID_ARGS \
 真实 V4.1 十分钟报告（331,993 host spans、72 metrics、内核栈火焰图）：
 
 ![真实 V4.1 十分钟报告](docs/images/report-demo.png)
+
+## 报告图表一览（10 分钟真实数据）
+
+数据：`.analysis/full-600s-20261127T1955Z`，**424,737 host spans / 610.2 s 窗口 / 15 个 CANN 函数**，8 × 910B2，DCMI 38 指标、HCCS 9 指标、驱动 13 指标。
+
+每张图都是独立页面（多 HTML 分册，非单文件），下面逐图列出。
+
+### host 侧 uprobe（eBPF 挂在 libascendcl/libruntime 上）
+
+37 个 CANN 函数的 entry/exit 配对。**不含 AI Core 算子执行时间**，不是算子级。
+
+**host 总览**
+
+![host 总览](docs/assets/report-10m/host-overview.png)
+
+**延迟散点**
+
+![延迟散点](docs/assets/report-10m/host-scatter.png)
+
+**时间热力图**
+
+![时间热力图](docs/assets/report-10m/host-heatmap.png)
+
+**延迟热图**
+
+![延迟热图](docs/assets/report-10m/host-latency-heatmap.png)
+
+**次秒偏移热图**
+
+![次秒偏移热图](docs/assets/report-10m/host-subsecond-heatmap.png)
+
+**函数分位带**
+
+![函数分位带](docs/assets/report-10m/host-bands.png)
+
+**尾 cohort 对比**
+
+![尾 cohort 对比](docs/assets/report-10m/host-cohort.png)
+
+**off-CPU 分布**
+
+![off-CPU 分布](docs/assets/report-10m/host-offcpu.png)
+
+**线程泳道**
+
+![线程泳道](docs/assets/report-10m/host-tidlane.png)
+
+**内核栈火焰图（真火焰图，可点选放大）**
+
+![内核栈火焰图](docs/assets/report-10m/host-flamegraph.png)
+
+横轴=样本数（宽度），纵轴=栈深度，颜色按帧归类；点任意矩形放大到该子树，可搜索高亮。不是 TopN 条形图。
+
+**算子耗时占比**
+
+![算子耗时占比](docs/assets/report-10m/host-treemap.png)
+
+**服务拓扑**
+
+![服务拓扑](docs/assets/report-10m/host-topology.png)
+
+
+### DCMI 设备指标（能分卡，非 eBPF）
+
+`dcmi_probe_ext` 读设备固件状态快照。每个指标一张图、8 条卡线，缺失采样断线不补 0。
+
+**DCMI 利用率/频率**
+
+![DCMI 利用率/频率](docs/assets/report-10m/dcmi-npu_aicore_utilization_ratio.png)
+
+**DCMI AICore 频率**
+
+![DCMI AICore 频率](docs/assets/report-10m/dcmi-npu_aicore_clock_mhz.png)
+
+**DCMI HBM 使用率**
+
+![DCMI HBM 使用率](docs/assets/report-10m/dcmi-npu_hbm_used_ratio.png)
+
+**DCMI 功耗**
+
+![DCMI 功耗](docs/assets/report-10m/dcmi-npu_power_watts.png)
+
+**DCMI 温度**
+
+![DCMI 温度](docs/assets/report-10m/dcmi-npu_temperature_celsius.png)
+
+**DCMI ECC 单比特错误**
+
+![DCMI ECC 单比特错误](docs/assets/report-10m/dcmi-npu_hbm_ecc_single_bit_errors.png)
+
+
+### HCCS 卡间链路（能分卡，非 eBPF）
+
+npu-smi 读链路寄存器。tx/rx 是累计 counter；retry/error 应长期为 0。
+
+**HCCS 链路速率**
+
+![HCCS 链路速率](docs/assets/report-10m/hccs-npu_hccs_link_speed.png)
+
+**HCCS TX 字节**
+
+![HCCS TX 字节](docs/assets/report-10m/hccs-npu_hccs_tx_bytes_total.png)
+
+**HCCS 错误**
+
+![HCCS 错误](docs/assets/report-10m/hccs-npu_hccs_error_total.png)
+
+
+### 驱动层 kprobe（eBPF，**不能分卡**）
+
+驱动 ioctl/HDC/DMA/门铃。曲线 = handler，已按 handler 折叠并丢弃 TID。
+
+`*_latency_ns` 是直方图，图上画的是 **p95**（不是均值）。ioctl 的设备号由 eBPF 读参数缓冲得到，所以驱动层现在**能分卡**，见最后一节「驱动分卡」。
+
+**驱动 ioctl**
+
+![驱动 ioctl](docs/assets/report-10m/drv-ioctl.png)
+
+**驱动 HDC**
+
+![驱动 HDC](docs/assets/report-10m/drv-hdc.png)
+
+**驱动 任务门铃**
+
+![驱动 任务门铃](docs/assets/report-10m/drv-task.png)
+
+**驱动 DMA/IOVA**
+
+![驱动 DMA/IOVA](docs/assets/report-10m/drv-dma_iova.png)
+
+**驱动 采集器健康**
+
+![驱动 采集器健康](docs/assets/report-10m/drv-health.png)
+
+**驱动分卡 · ioctl 按卡（实测）**
+
+![驱动分卡](docs/assets/report-fix/drv-card.png)
+
+8 张卡的 ioctl 都走同一个 `/dev/davinci_manager`，fd 推断只能得到 manager，所以设备号只能靠 eBPF 读 ioctl 参数缓冲（`DEV_ARG` 模式，按 `(tid, cmd)` 学习绑定，非零优先）。
+
+实测分布（120s，`npu_ioctl_total`，按计数器增量）：
+
+| 卡 | 占比 |
+|---|---:|
+| davinci0 | **14.9%** |
+| davinci1–7 | **各 12.2%** |
+
+1–7 卡完全均匀、0 卡略高，符合「每卡一个工作线程 + 0 卡承担协调流量」。
+
+两个读图要点：
+
+1. **份额必须按计数器增量算，不能按采样行数**。卡 0 有多个线程，行数口径会把 0 卡放大到 85%，得出完全错误的结论。
+2. **「可归属比例」是可信度前提**。本次 49,803 行里只有 5,626 行（11.3%）成功归属，因为 `DEV_ARG` 的 cmd 白名单目前只登记了 `0x401c5801`（910B2 上唯一验证过设备号偏移的命令）。
+
+为什么不能简单加白名单（已实测验证，2026-11-29）：
+
+用 bpftrace 在 `sys_enter_ioctl` 抓取 3 个已知卡号 worker 线程（卡 1 / 2 / 7）的原始参数，dump 了前 **128 字节**：
+
+- 高频 cmd（`0xc01c5800`、`0x401c5801`）的参数头 8 字节恒为 `{0, 1}`，三个卡完全一样；
+- 偏移 0–124 内**没有任何一个 u32 等于该线程的卡号**（1/2/7）；
+- 形似指针的字段解引用后读出全 0。
+
+结论：设备号**不在 ioctl 顶层参数缓冲区里**，所以「多加几个 cmd、读偏移 0」会把所有设备误归到同一张卡。要扩充覆盖，必须拿到驱动侧 `drv_ascend_intf_ioctl` / `hdcdrv_ioctl` 的结构体定义，确认每个 cmd 的设备号字段位置（或改为读取驱动内部写入路径），而不是靠经验猜偏移。
+
+
+### 进程 / 主机 / Orinfer（无 BPF，文件与 Prometheus）
+
+procfs/sysfs 是内核维护好的账本，eBPF 读不了；这里如实标注无挂载符号。
+
+这三页**每页都含该分组全部指标的图表**（进程 16 张、主机 51 张、Orinfer 9 张），不是只有索引链接。
+
+**进程指标（16 张图）**
+
+![进程指标索引](docs/assets/report-10m/proc-index.png)
+
+**主机指标（51 张图）**
+
+![主机指标索引](docs/assets/report-10m/system-index.png)
+
+**Orinfer 指标（9 张图）**
+
+![Orinfer 指标索引](docs/assets/report-10m/orinfer-index.png)
+
+### 单文件整图版
+
+上面的图是**多 HTML 分册**（每张图一个页面，加载快）。如果需要一个文件拷走就能开，用单文件版：`report-all-in-one.html`，**148 张图全部内嵌在一个 HTML 里**（ECharts 内嵌、滚动到哪加载到哪），2.1 MB。
+
+![单文件整图版](docs/assets/report-10m/report-all-in-one.png)
 
 ## 火焰图（host 内核栈）
 

@@ -190,6 +190,21 @@ canvas { display: block; }
 .metrics-category-head { margin: 12px 0 2px; padding-left: 10px; border-left: 3px solid #4cc9f0; }
 .metrics-category-head h3 { margin: 0 0 3px; font-size: 15px; font-weight: 600; }
 .metrics-category-head p { margin: 0; color: var(--dim); font-size: 11px; line-height: 1.6; }
+.metrics-section-intro { margin: 6px 0 2px; font-size: 11px; }
+.metrics-section-list { display: grid; gap: 16px; margin-top: 10px; }
+.metrics-section { min-width: 0; padding: 12px 12px 10px; border: 1px solid rgba(36,54,83,.7); border-radius: 10px; background: rgba(8,13,25,.34); }
+.metrics-section .metrics-category-head { margin: 0 0 4px; }
+.metrics-section-stats { margin-top: 5px; color: var(--dim); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.metrics-panel-list { display: grid; gap: 12px; margin-top: 10px; }
+.metrics-panel { min-width: 0; padding: 10px; border: 1px solid rgba(36,54,83,.5); border-radius: 8px; background: rgba(5,11,20,.35); }
+.metrics-panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin: 0 0 2px; }
+.metrics-panel-title { margin: 0; font-size: 13px; font-weight: 600; }
+.metrics-panel-note { margin: 2px 0 0; color: var(--dim); font-size: 10.5px; line-height: 1.5; }
+.metrics-panel-stats { color: var(--dim); font-size: 10.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.metrics-panel[hidden], .metrics-panel-detail[hidden], .metrics-section[hidden] { display: none !important; }
+.metrics-dcmi-guide { margin: 7px 0 5px; padding: 9px 11px; border: 1px solid rgba(76,201,240,.3); border-radius: 7px; background: rgba(76,201,240,.055); color: var(--muted); font-size: 11.5px; line-height: 1.7; }
+.metrics-dcmi-guide b { color: #9fe8ff; font-weight: 600; }
+.metrics-dcmi-guide code { color: #dbe7f8; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
 .metrics-hook-doc { margin: 6px 0 8px; border: 1px solid rgba(36,54,83,.55); border-radius: 8px; background: rgba(10,18,34,.45); padding: 6px 10px; }
 .metrics-hook-doc summary { cursor: pointer; color: var(--muted); font-size: 11.5px; }
 .metrics-hook-table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 10.5px; }
@@ -199,11 +214,6 @@ canvas { display: block; }
 .metrics-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 6px; }
 .metrics-search { flex: 1 1 240px; min-width: 210px; max-width: 420px; background: #0a1222; color: var(--text); border: 1px solid #2c4266; border-radius: 6px; padding: 5px 8px; font: inherit; }
 .metrics-search::placeholder { color: var(--dim); }
-.metrics-source-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
-.metrics-source-tab { padding: 4px 8px; border-radius: 999px; background: #0d1729; border: 1px solid #243653; color: var(--muted); font-size: 11px; }
-.metrics-source-tab span { margin-left: 4px; color: var(--dim); }
-.metrics-source-tab.active { background: var(--accent); border-color: var(--accent); color: #06121f; }
-.metrics-source-tab.active span { color: #06121f; opacity: .75; }
 .metrics-toggle { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 11px; white-space: nowrap; }
 .metrics-sort { background: #0a1222; color: var(--text); border: 1px solid #2c4266; border-radius: 6px; padding: 5px 8px; font: inherit; font-size: 11px; }
 .metrics-visible-count { margin-left: auto; color: var(--dim); font-size: 11px; white-space: nowrap; }
@@ -211,7 +221,9 @@ canvas { display: block; }
 .metrics-scale-bar { width: 110px; height: 7px; border-radius: 999px; border: 1px solid rgba(255,255,255,.08); background: linear-gradient(90deg,#081222,#194678,#2ea0be,#ffb703,#ff6b6b); }
 .metrics-scale .muted { margin-left: 6px; }
 .metrics-matrix-wrap { border: 1px solid rgba(36,54,83,.55); border-radius: 8px; background: rgba(8,13,25,.7); overflow: hidden; }
+.metrics-matrix-wrap { position: relative; }
 .metrics-matrix-wrap canvas { display: block; width: 100%; }
+.metrics-section-crosshair { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
 .metrics-detail { margin-top: 12px; border: 1px solid rgba(36,54,83,.55); border-radius: 8px; background: rgba(10,18,34,.45); padding: 10px 12px 8px; }
 .metrics-detail-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 6px; }
 .metrics-detail-title { min-width: 0; }
@@ -224,7 +236,7 @@ canvas { display: block; }
 .metric-legend-chip i { flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; }
 .metric-legend-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .metric-legend-chip b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
-.metrics-detail-chart { min-width: 0; }
+.metrics-detail-chart { min-width: 0; position: relative; }
 .metrics-stats { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
 .metrics-stats-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 7px; }
 .metrics-stats-head h3 { margin: 0; font-size: 13px; font-weight: 600; }
@@ -510,8 +522,8 @@ footer { color: var(--dim); font-size: 11px; margin-top: 20px; border-top: 1px s
   <section class="panel" id="metricsPanel">
     <div class="panel-head">
       <div>
-        <h2>指标矩阵</h2>
-        <p>按“来源 + 指标名 + 单位”归并为组：每行一条组均值曲线，纵轴按本行 min–max 归一化；counter 自动转为 Δ/s，样本不足的组单独标注；点击行查看组内各 series 的实际曲线。</p>
+        <h2>指标矩阵 · 按来源与语义子类独立展示</h2>
+        <p>按“来源 + 指标名 + 单位”归并为组，先按 DCMI、HCCS、驱动 hook、进程、Orinfer、主机分来源，再在每个来源内部按语义拆成独立子矩阵（例如 DCMI 拆为利用率/频率、HBM/温度/功耗、ECC/PCIe/健康）。每个子类各有自己的矩阵、选中行和详情曲线，不再用 tab 切换，也不把不同量纲的指标堆在同一张图里。矩阵每行显示 p50 实线、p25–p75 带和 p95 虚线，纵轴使用组内 median/MAD 的 robust z（clamp ±3σ），并在行左侧标注实际 min–max 与样本数；counter 自动转为 Δ/s，n&lt;10 仅画散点。悬停任一子矩阵时，所有子矩阵共享同一时间点的十字线。</p>
       </div>
     </div>
     <div class="hint" id="metricsMeta"></div>
@@ -539,7 +551,7 @@ footer { color: var(--dim); font-size: 11px; margin-top: 20px; border-top: 1px s
       </div>
       <div class="metrics-stats-empty" id="metricsStatsEmpty" hidden></div>
     </div>
-    <div class="chart-note"><b>怎么看：</b>每行一个指标组，曲线是组均值；counter 自动显示 Δ/s。先看 CPU/内存/NPU/HBM/ECC/PCIe 是否异常，再对照时间线和延迟图判断因果。</div>
+    <div class="chart-note"><b>怎么看：</b>每个语义子类一张独立矩阵，每行一个指标组：p50 实线、p25–p75 带、p95 虚线；纵轴是组内 robust z，左侧标实际 min–max 和 n。counter 自动显示 Δ/s；悬停任一子矩阵可沿同一时间点对照所有类别与子类。</div>
   </section>
 
   <div class="grid2">
@@ -3475,23 +3487,17 @@ function v2RenderServiceTopology(view, status) {
 
 const metricsState = {
   groups: [],
-  visible: [],
+  sections: [],
+  panels: [],
   minT: 0,
   maxT: 1,
-  crosshair: null,
-  matrixHover: null,
-  selectedKey: '',
-  source: '',
   query: '',
   changedOnly: false,
   sort: 'change',
   intervalMS: 1000,
-  showAllDetailRows: false,
-  matrixLayout: null,
-  detailLayout: null,
-  frame: 0,
-  tipEvent: null,
-  tipHtml: ''
+  sharedTime: null,
+  crosshairFrame: 0,
+  layoutFrame: 0
 };
 
 const METRIC_LINE_COLORS = [
@@ -3530,6 +3536,9 @@ function fmtMetricValue(value, unit) {
     if (Math.abs(number) >= 1e3) return (number / 1e3).toFixed(1) + ' kHz';
     return number.toFixed(0) + ' Hz';
   }
+  if (lower === 'khz') return number.toFixed(number % 1 ? 1 : 0) + ' kHz';
+  if (lower === 'mhz') return number.toFixed(number % 1 ? 1 : 0) + ' MHz';
+  if (lower === 'ghz') return number.toFixed(number % 1 ? 2 : 0) + ' GHz';
   if (lower === 'bytes' || lower === 'byte' || lower === 'b') {
     const absolute = Math.abs(number);
     if (absolute >= 1024 * 1024 * 1024) return (number / (1024 * 1024 * 1024)).toFixed(2) + ' GiB';
@@ -3590,9 +3599,14 @@ function metricGroupKey(item) {
   return [item.source || '', item.name || item.id || '', item.unit || '', item.kind || ''].join('|');
 }
 
-function metricDetailRows(group) {
+function metricDetailRows(group, section) {
   if (!group || !Array.isArray(group.rows)) return [];
-  if (metricsState.showAllDetailRows || group.rows.length <= METRIC_DETAIL_MAX_ROWS) return group.rows;
+  if (section && section.special === 'dcmi-util-clock' && section.selectedCardIndex >= 0 && section.dcmiDeviceLabels) {
+    const label = section.dcmiDeviceLabels[section.selectedCardIndex];
+    const row = group.rows.find((item) => item.label === label);
+    if (row) return [row];
+  }
+  if ((section && section.showAllDetailRows) || group.rows.length <= METRIC_DETAIL_MAX_ROWS) return group.rows;
   return group.rows.map((row) => {
     const scale = Math.max(Math.abs(row.minV), Math.abs(row.maxV), 1e-12);
     const relativeRange = Math.max(0, row.maxV - row.minV) / scale;
@@ -3679,6 +3693,8 @@ function buildMetricGroups(series) {
         insufficient: false,
         sampleCount: 0,
         changeScore: 0,
+        robustCenter: 0,
+        robustScale: 1,
         order: 0,
         buckets: [],
         linePoints: [],
@@ -3729,7 +3745,7 @@ function buildMetricGroups(series) {
     group.maxV = maxV;
     group.sampleCount = sampleCount;
     group.changed = actualChanged;
-    group.insufficient = sampleCount < 2;
+    group.insufficient = sampleCount < 10;
     group.displayUnit = metricGroupDisplayUnit(group);
     group.search = metricGroupSearchText(group);
   }
@@ -3754,31 +3770,43 @@ function metricTimeRange(groups) {
   return { minT, maxT };
 }
 
-function metricGroupLinePoints(group) {
-  const step = metricsState.intervalMS > 0 ? metricsState.intervalMS : 1000;
-  const byTime = new Map();
-  for (const row of group.rows) {
-    for (const point of row.points) {
-      const key = Math.round(point.t / step) * step;
-      const cell = byTime.get(key) || { sum: 0, count: 0 };
-      cell.sum += point.v;
-      cell.count += 1;
-      byTime.set(key, cell);
-    }
+function metricQuantileSorted(sorted, q) {
+  if (!sorted || !sorted.length) return NaN;
+  const position = (sorted.length - 1) * Math.max(0, Math.min(1, q));
+  const lower = Math.floor(position);
+  const upper = Math.ceil(position);
+  if (lower === upper) return sorted[lower];
+  return sorted[lower] + (sorted[upper] - sorted[lower]) * (position - lower);
+}
+
+function metricRobustStats(values) {
+  const sorted = values.filter((value) => isFinite(value)).map(Number).sort((a, b) => a - b);
+  if (!sorted.length) {
+    return { n: 0, min: 0, max: 0, p05: 0, p25: 0, median: 0, p75: 0, p95: 0, mad: 0, iqr: 0 };
   }
-  const points = [];
-  byTime.forEach((cell, time) => {
-    points.push({ t: Number(time), v: cell.sum / cell.count });
-  });
-  points.sort((a, b) => a.t - b.t);
-  return points;
+  const median = metricQuantileSorted(sorted, 0.5);
+  const deviations = sorted.map((value) => Math.abs(value - median)).sort((a, b) => a - b);
+  const p25 = metricQuantileSorted(sorted, 0.25);
+  const p75 = metricQuantileSorted(sorted, 0.75);
+  return {
+    n: sorted.length,
+    min: sorted[0],
+    max: sorted[sorted.length - 1],
+    p05: metricQuantileSorted(sorted, 0.05),
+    p25,
+    median,
+    p75,
+    p95: metricQuantileSorted(sorted, 0.95),
+    mad: metricQuantileSorted(deviations, 0.5),
+    iqr: p75 - p25
+  };
 }
 
 function buildMetricGroupBuckets(group, minT, maxT) {
   const span = Math.max(1e-6, maxT - minT);
   const buckets = [];
   for (let index = 0; index < METRIC_MATRIX_BUCKETS; index++) {
-    buckets.push({ sum: 0, count: 0, lo: Infinity, hi: -Infinity });
+    buckets.push({ index, values: [], lo: Infinity, hi: -Infinity });
   }
   for (const row of group.rows) {
     for (const point of row.points) {
@@ -3786,21 +3814,57 @@ function buildMetricGroupBuckets(group, minT, maxT) {
       if (index < 0) index = 0;
       if (index >= METRIC_MATRIX_BUCKETS) index = METRIC_MATRIX_BUCKETS - 1;
       const bucket = buckets[index];
-      bucket.sum += point.v;
-      bucket.count += 1;
+      bucket.values.push(point.v);
       bucket.lo = Math.min(bucket.lo, point.v);
       bucket.hi = Math.max(bucket.hi, point.v);
     }
   }
-  group.buckets = buckets.map((bucket) => bucket.count ? {
-    v: bucket.sum / bucket.count,
-    lo: bucket.lo,
-    hi: bucket.hi,
-    n: bucket.count
-  } : null);
-  group.linePoints = metricGroupLinePoints(group);
-  const scale = Math.max(Math.abs(group.maxV), Math.abs(group.minV), 1e-9);
-  group.changeScore = group.insufficient ? 0 : (group.maxV - group.minV) / scale;
+  const summary = [];
+  const linePoints = [];
+  for (const bucket of buckets) {
+    if (!bucket.values.length) {
+      summary.push(null);
+      continue;
+    }
+    bucket.values.sort((a, b) => a - b);
+    const time = minT + (bucket.index + 0.5) / METRIC_MATRIX_BUCKETS * span;
+    const item = {
+      index: bucket.index,
+      t: time,
+      lo: bucket.lo,
+      hi: bucket.hi,
+      p05: metricQuantileSorted(bucket.values, 0.05),
+      p25: metricQuantileSorted(bucket.values, 0.25),
+      p50: metricQuantileSorted(bucket.values, 0.5),
+      p75: metricQuantileSorted(bucket.values, 0.75),
+      p95: metricQuantileSorted(bucket.values, 0.95),
+      n: bucket.values.length
+    };
+    summary.push(item);
+    linePoints.push({ t: time, v: item.p50 });
+  }
+  group.buckets = summary;
+  group.linePoints = linePoints;
+  const stats = metricRobustStats(linePoints.map((point) => point.v));
+  const relativeFloor = Math.max(Math.abs(stats.median) * 0.005, 1e-12);
+  const robustScale = Math.max(
+    stats.mad * 1.4826,
+    stats.iqr / 1.349,
+    Math.abs(stats.p95 - stats.median) / 1.645,
+    Math.abs(stats.median - stats.p05) / 1.645,
+    (stats.max - stats.min) / 6,
+    relativeFloor
+  );
+  group.robustCenter = stats.median;
+  group.robustScale = Math.max(robustScale, 1e-12);
+  let maxZ = 0;
+  for (const bucket of summary) {
+    if (!bucket) continue;
+    maxZ = Math.max(maxZ,
+      Math.abs((bucket.p50 - group.robustCenter) / group.robustScale),
+      Math.abs((bucket.p95 - group.robustCenter) / group.robustScale));
+  }
+  group.changeScore = group.insufficient ? 0 : maxZ;
 }
 
 function metricSourceLabel(source) {
@@ -3820,7 +3884,7 @@ function metricCategoryInfo(source) {
   const lower = String(source || '').toLowerCase();
   if (lower.includes('dcmi')) return {
     title: 'DCMI 设备指标矩阵',
-    note: 'DCMI 是设备级健康/功耗/温度/频率/HBM/AICore/ECC 指标（10s 采样）。每行是 8 卡均值，点开行看每卡曲线；不要和驱动 hook 混读。',
+    note: 'DCMI 是设备级健康/功耗/温度/频率/HBM/AICore/ECC 指标（10s 采样）。利用率/频率子类按“指标 × 8 卡”网格展示（行=指标、列=NPU-0…7）；其余子类每行是 8 卡聚合（p50/p25–p75/p95），点开行看每卡曲线；不要和驱动 hook 混读。',
     detail: `<table class="metrics-hook-table">
 <tr><th>组</th><th>指标</th><th>怎么看</th></tr>
 <tr><td>利用率/频率</td><td>npu_aicore_utilization_ratio、npu_aivector_utilization_ratio、npu_aicore_clock_mhz、npu_hbm_clock_mhz</td><td>8 卡折线或热力图；长期低但请求排队，说明瓶颈不在算力；频率明显低于 max 先查降频</td></tr>
@@ -3866,100 +3930,360 @@ function metricCategoryInfo(source) {
   return { title: metricSourceLabel(source) + ' 指标矩阵', note: '按 source 单独渲染，不与其他类别混合。' };
 }
 
-function metricSourceCounts() {
-  const counts = new Map();
-  for (const group of metricsState.groups) {
-    counts.set(group.source, (counts.get(group.source) || 0) + 1);
-  }
-  return counts;
+function metricsSectionRank(source) {
+  const lower = String(source || '').toLowerCase();
+  if (lower === 'dcmi' || lower.includes('dcmi')) return 0;
+  if (lower.includes('hccs') || lower.includes('npu-smi')) return 1;
+  if (lower.includes('driver')) return 2;
+  if (lower.includes('proc') || lower.includes('cgroup')) return 3;
+  if (lower.includes('prometheus') || lower.includes('orinfer') || lower.includes('vllm')) return 4;
+  if (lower.includes('system') || lower.includes('node') || lower.includes('host')) return 5;
+  return 6;
 }
 
-function renderMetricsSourceTabs() {
-  const host = document.getElementById('metricsSourceTabs');
-  if (!host) return;
-  const counts = metricSourceCounts();
-  const sources = Array.from(counts.keys()).sort((a, b) => String(a).localeCompare(String(b)));
-  const tabs = sources.map((source) => ({ source, label: metricSourceLabel(source), count: counts.get(source) }));
-  host.innerHTML = tabs.map((tab) =>
-    '<button type="button" class="metrics-source-tab' + (metricsState.source === tab.source ? ' active' : '') +
-    '" data-metric-source="' + esc(tab.source) + '" title="' + esc(tab.source) + '">' +
-    esc(tab.label) + ' <span>' + tab.count + '</span></button>'
-  ).join('');
-  host.querySelectorAll('[data-metric-source]').forEach((button) => {
-    button.addEventListener('click', () => {
-      metricsState.source = button.getAttribute('data-metric-source');
-      renderMetricsSourceTabs();
-      renderMetricsFiltered();
-    });
+function metricSubcategoryInfo(source, name) {
+  const lowerSource = String(source || '').toLowerCase();
+  const metric = String(name || '').toLowerCase();
+  if (lowerSource.includes('dcmi')) {
+    if (metric.includes('utilization') || metric.includes('_clock_')) {
+      return { key: 'util-clock', title: '利用率 / 频率', order: 10, note: 'AICore/AIVector/AICPU 利用率与各类时钟频率；先看长期低利用率或降频。' };
+    }
+    if (metric.includes('ecc') || metric.includes('pcie') || metric.includes('health')) {
+      return { key: 'ecc-pcie-health', title: 'ECC / PCIe / 健康', order: 30, note: 'ECC、PCIe 错误与设备健康；累计 counter 非零增长优先处理，健康状态不画趋势。' };
+    }
+    if (metric.includes('hbm') || metric.includes('temperature') || metric.includes('power') || metric.includes('voltage')) {
+      return { key: 'hbm-thermal-power', title: 'HBM / 温度 / 功耗', order: 20, note: 'HBM 水位与带宽、温度、功耗和电压；用于判断 HBM 受限、过热和功耗墙降频。' };
+    }
+  }
+  if (lowerSource.includes('npu-smi') || lowerSource.includes('hccs')) {
+    if (metric.includes('healthy') || metric.includes('lane_mode') || metric.includes('link_speed')) {
+      return { key: 'link-status', title: '链路状态', order: 10, note: '8 卡 × 7 lane 的健康、lane mode 与链路速率；raw 状态和硬件拓扑核对。' };
+    }
+    if (metric.includes('retry') || metric.includes('error')) {
+      return { key: 'link-errors', title: '链路错误', order: 30, note: 'retry/error 累计 counter；应长期为 0，非 0 时优先查链路。' };
+    }
+    if (metric.includes('tx_') || metric.includes('rx_')) {
+      return { key: 'link-traffic', title: '链路流量', order: 20, note: 'tx/rx 包数与字节数的累计 counter；先转 Δ/s，再看 8×7 lane 是否倾斜。' };
+    }
+  }
+  if (lowerSource.includes('driver')) {
+    if (metric.startsWith('npu_driver_')) {
+      return { key: 'collector-health', title: '采集器健康', order: 10, note: 'driver-ebpf 采集器状态、BPF map 计数与丢弃；先确认采集链路本身健康。' };
+    }
+    if (metric.startsWith('npu_ioctl_')) {
+      return { key: 'ioctl', title: 'ioctl 入口', order: 20, note: '驱动 ioctl 入口计数与延迟；慢不等于设备执行慢。' };
+    }
+    if (metric.startsWith('npu_hdc_')) {
+      return { key: 'hdc', title: 'HDC 通道', order: 30, note: 'host-device 通道收发、分配与延迟；不是 device-device HCCS。' };
+    }
+    if (metric.startsWith('npu_task_')) {
+      return { key: 'task', title: '任务门铃', order: 40, note: '任务提交、门铃、完成与等待；submit 与 done 的速率差和 wait p95 看驱动排队。' };
+    }
+    if (metric.startsWith('npu_dma_') || metric.startsWith('npu_iova_')) {
+      return { key: 'dma-iova', title: 'DMA / IOVA', order: 50, note: 'DMA map/unmap 与 IOVA 分配的 ops、bytes 和延迟；频繁小映射会拖首 token。' };
+    }
+    if (metric.startsWith('npu_svm_') || metric.startsWith('npu_xsmem_') || metric.startsWith('npu_mmap_')) {
+      return { key: 'memory-map', title: 'SVM / xsmem / mmap', order: 60, note: 'SVM、xsmem 与用户态 mmap 的分配/释放；unavailable 保留原因，不补 0。' };
+    }
+  }
+  if (lowerSource.includes('prometheus') || lowerSource.includes('orinfer')) {
+    if (metric.includes('requests_running') || metric.includes('requests_waiting') || metric.includes('request_queue') || metric.includes('admission')) {
+      return { key: 'queue', title: '队列 / 准入', order: 10, note: '运行/等待请求、队列时间和准入耗时；先区分排队慢还是执行慢。' };
+    }
+    if (metric.includes('request_latency') || metric.includes('time_to_first_token') || metric.includes('request_prefill') || metric.includes('request_decode') || metric.includes('request_finalize')) {
+      return { key: 'latency', title: '请求延迟 / TTFT', order: 20, note: '端到端请求延迟、TTFT、prefill、decode 与 finalize；和 host span 对齐看。' };
+    }
+    if (metric.includes('token')) {
+      return { key: 'tokens', title: 'Token / 吞吐', order: 30, note: 'prompt/generated/cached token 计数；用于看吞吐和缓存命中规模。' };
+    }
+    if (metric.includes('batch_plan') || metric.includes('prefix') || metric.includes('compute_seconds')) {
+      return { key: 'batch-prefix', title: '批处理 / 前缀缓存', order: 40, note: 'batch plan、prefix restore/store 与 compute 时间；看批调度和前缀缓存开销。' };
+    }
+  }
+  if (lowerSource.includes('proc') || lowerSource.includes('cgroup')) {
+    if (metric.includes('cpu_') || metric.includes('sched_') || metric.includes('context_switches') || metric.includes('threads')) {
+      return { key: 'cpu-sched', title: 'CPU / 调度 / 线程', order: 10, note: '进程 CPU 时间、调度延迟、上下文切换和线程数；解释 host 侧调度抖动。' };
+    }
+    if (metric.includes('rss') || metric.includes('vm_') || metric.includes('page_faults')) {
+      return { key: 'memory', title: '内存 / 缺页', order: 20, note: 'RSS、虚拟内存和缺页计数；解释内存压力与分配抖动。' };
+    }
+    if (metric.includes('io_') || metric.includes('fds')) {
+      return { key: 'io-fd', title: 'IO / 文件描述符', order: 30, note: '进程读写字节与 fd 数；看 IO 压力和描述符泄漏。' };
+    }
+  }
+  if (lowerSource.includes('system') || lowerSource.includes('node')) {
+    if (metric.includes('node_cpu') || metric.includes('node_load') || metric.includes('pressure_cpu') || metric.includes('runnable') || metric.includes('total_tasks')) {
+      return { key: 'cpu-load', title: 'CPU / 负载 / 压力', order: 10, note: '主机 CPU、load、CPU pressure 和可运行任务；排除主机 CPU 竞争。' };
+    }
+    if (metric.includes('node_memory') || metric.includes('pressure_memory')) {
+      return { key: 'memory', title: '内存', order: 20, note: '主机内存水位、swap 与 memory pressure；排除主机内存压力。' };
+    }
+    if (metric.includes('node_disk') || metric.includes('pressure_io')) {
+      return { key: 'disk-io', title: '磁盘 / IO 压力', order: 30, note: '磁盘读写、IO 时间与 IO pressure；排除存储和 IO 干扰。' };
+    }
+    if (metric.includes('node_network')) {
+      return { key: 'network', title: '网络', order: 40, note: '主机网络收发、丢包和错误；排除网络侧干扰。' };
+    }
+  }
+  return { key: 'other', title: '其他', order: 999, note: '未归入已知子类的指标。' };
+}
+
+function metricDcmiHardwareName(name) {
+  const metric = String(name || '').toLowerCase();
+  if (metric === 'npu_utilization_ratio') return '整卡综合利用率';
+  if (metric === 'npu_aicore_utilization_ratio') return 'AICore · AI Cube 利用率';
+  if (metric === 'npu_aivector_utilization_ratio') return 'AIVector 利用率';
+  if (metric === 'npu_aicpu_utilization_ratio') return 'AICPU 利用率';
+  if (metric === 'npu_ctrlcpu_utilization_ratio') return 'Control CPU 利用率';
+  if (metric === 'npu_aicore_clock_mhz') return 'AICore 当前频率';
+  if (metric === 'npu_aicore_clock_max_mhz') return 'AICore 最大频率';
+  if (metric === 'npu_aicore_clock_ratio') return 'AICore 频率比例';
+  if (metric === 'npu_ctrlcpu_clock_mhz') return 'Control CPU 频率';
+  if (metric === 'npu_hbm_clock_mhz') return 'HBM 频率';
+  return 'DCMI 指标';
+}
+
+function metricDcmiMetricOrder(name) {
+  const order = [
+    'npu_utilization_ratio',
+    'npu_aicore_utilization_ratio',
+    'npu_aivector_utilization_ratio',
+    'npu_aicpu_utilization_ratio',
+    'npu_ctrlcpu_utilization_ratio',
+    'npu_aicore_clock_mhz',
+    'npu_aicore_clock_max_mhz',
+    'npu_aicore_clock_ratio',
+    'npu_ctrlcpu_clock_mhz',
+    'npu_hbm_clock_mhz'
+  ];
+  const index = order.indexOf(String(name || '').toLowerCase());
+  return index < 0 ? 999 : index;
+}
+
+function metricDcmiDeviceRank(label) {
+  const match = String(label || '').match(/(\d+)/);
+  return match ? Number(match[1]) : 999;
+}
+
+function metricRowActualRange(row) {
+  let minV = Infinity;
+  let maxV = -Infinity;
+  for (const point of (row && row.points) || []) {
+    minV = Math.min(minV, point.v);
+    maxV = Math.max(maxV, point.v);
+  }
+  if (!isFinite(minV)) return { minV: 0, maxV: 1 };
+  return { minV, maxV };
+}
+
+function metricDcmiRowHint(group) {
+  const unit = group.displayUnit || group.unit || 'unitless';
+  let minV = Infinity;
+  let maxV = -Infinity;
+  for (const row of group.rows) {
+    const range = metricRowActualRange(row);
+    minV = Math.min(minV, range.minV);
+    maxV = Math.max(maxV, range.maxV);
+  }
+  if (!isFinite(minV)) return metricDcmiHardwareName(group.name) + ' · ' + unit + ' · 无采样';
+  if (maxV === minV) return metricDcmiHardwareName(group.name) + ' · ' + unit + ' · 恒定 ' + fmtMetricValue(minV, unit);
+  return metricDcmiHardwareName(group.name) + ' · ' + unit + ' · ' +
+    fmtMetricValue(minV, unit) + ' – ' + fmtMetricValue(maxV, unit);
+}
+
+function buildMetricsSections(groups) {
+  const map = new Map();
+  for (const group of groups) {
+    const key = group.source || '--';
+    let section = map.get(key);
+    if (!section) {
+      section = {
+        key,
+        source: key,
+        label: metricSourceLabel(key),
+        info: metricCategoryInfo(key),
+        groups: [],
+        panels: [],
+        panelMap: new Map()
+      };
+      map.set(key, section);
+    }
+    section.groups.push(group);
+    const sub = metricSubcategoryInfo(key, group.name);
+    let panel = section.panelMap.get(sub.key);
+    if (!panel) {
+      panel = {
+        key: key + '::' + sub.key,
+        source: key,
+        parentKey: key,
+        titleName: sub.title,
+        note: sub.note,
+        order: sub.order,
+        special: String(key).toLowerCase().includes('dcmi') && sub.key === 'util-clock' ? 'dcmi-util-clock' : '',
+        groups: [],
+        visible: [],
+        selectedKey: '',
+        selectedCardIndex: -1,
+        dcmiDeviceLabels: [],
+        autoSelect: false,
+        showAllDetailRows: false,
+        detailOpen: false,
+        matrixHover: null,
+        crosshair: null,
+        matrixLayout: null,
+        detailLayout: null,
+        frame: 0,
+        tipEvent: null,
+        tipHtml: ''
+      };
+      section.panelMap.set(sub.key, panel);
+    }
+    panel.groups.push(group);
+  }
+  const sections = Array.from(map.values());
+  for (const section of sections) {
+    section.panels = Array.from(section.panelMap.values()).sort((a, b) => (a.order - b.order) || a.titleName.localeCompare(b.titleName));
+    delete section.panelMap;
+  }
+  return sections.sort((a, b) => {
+    const rank = metricsSectionRank(a.source) - metricsSectionRank(b.source);
+    return rank || a.label.localeCompare(b.label);
   });
 }
 
-function ensureSelectedMetricGroup() {
-  if (!metricsState.visible.length) {
-    metricsState.selectedKey = '';
+function metricsSectionGroup(section) {
+  if (!section) return null;
+  return section.visible.find((group) => group.key === section.selectedKey) || null;
+}
+
+function ensureMetricsSectionSelection(section) {
+  if (!section.visible.length) {
     return null;
   }
-  let group = metricsState.visible.find((item) => item.key === metricsState.selectedKey);
+  let group = section.visible.find((item) => item.key === section.selectedKey);
   if (!group) {
-    group = metricsState.visible[0];
-    metricsState.selectedKey = group.key;
+    if (section.autoSelect === false) {
+      if (section.selectedKey && !section.groups.some((item) => item.key === section.selectedKey)) {
+        section.selectedKey = '';
+      }
+      return null;
+    }
+    group = section.visible[0];
+    section.selectedKey = group.key;
   }
   return group;
 }
 
-function selectedMetricGroup() {
-  return metricsState.visible.find((group) => group.key === metricsState.selectedKey) || null;
-}
-
 function renderMetricsFiltered() {
+  if (!metricsState.sections.length) return;
   const query = metricsState.query.trim().toLowerCase();
-  const filtered = metricsState.groups.filter((group) => {
-    if (group.source !== metricsState.source) return false;
-    if (metricsState.changedOnly && !group.changed) return false;
-    if (query && group.search.indexOf(query) < 0) return false;
-    return true;
-  });
-  if (metricsState.sort === 'source') {
-    filtered.sort((a, b) => a.order - b.order);
-  } else {
-    filtered.sort((a, b) => {
-      if (a.insufficient !== b.insufficient) return a.insufficient ? 1 : -1;
-      if (b.changeScore !== a.changeScore) return b.changeScore - a.changeScore;
-      return a.name.localeCompare(b.name);
-    });
-  }
-  metricsState.visible = filtered;
-  const categoryInfo = metricCategoryInfo(metricsState.source);
-  const categoryTitle = document.getElementById('metricsCategoryTitle');
-  const categoryNote = document.getElementById('metricsCategoryNote');
-  const categorySeries = filtered.reduce((sum, group) => sum + group.series.length, 0);
-  if (categoryTitle) categoryTitle.textContent = categoryInfo.title + ' · ' + filtered.length + ' 组 / ' + categorySeries + ' series';
-  if (categoryNote) categoryNote.textContent = categoryInfo.note;
-  const hookDoc = document.getElementById('metricsHookDoc');
-  const hookBody = document.getElementById('metricsHookDocBody');
-  if (hookDoc && hookBody) {
-    if (categoryInfo.detail) {
-      hookBody.innerHTML = categoryInfo.detail;
-      hookDoc.hidden = false;
-    } else {
-      hookBody.innerHTML = '';
-      hookDoc.hidden = true;
+  let visibleGroups = 0;
+  let visibleSeries = 0;
+  let totalGroups = 0;
+  let totalSeries = 0;
+  let visiblePanels = 0;
+  for (const section of metricsState.sections) {
+    const sectionSeries = section.groups.reduce((sum, group) => sum + group.series.length, 0);
+    let sectionVisibleGroups = 0;
+    let sectionVisibleSeries = 0;
+    totalGroups += section.groups.length;
+    totalSeries += sectionSeries;
+    for (const panel of section.panels) {
+      const filtered = panel.groups.filter((group) => {
+        if (metricsState.changedOnly && !group.changed) return false;
+        if (query && group.search.indexOf(query) < 0) return false;
+        return true;
+      });
+      if (panel.special === 'dcmi-util-clock') {
+        filtered.sort((a, b) => (metricDcmiMetricOrder(a.name) - metricDcmiMetricOrder(b.name)) || a.name.localeCompare(b.name));
+      } else if (metricsState.sort === 'source') {
+        filtered.sort((a, b) => a.order - b.order);
+      } else {
+        filtered.sort((a, b) => {
+          if (a.insufficient !== b.insufficient) return a.insufficient ? 1 : -1;
+          if (b.changeScore !== a.changeScore) return b.changeScore - a.changeScore;
+          return a.name.localeCompare(b.name);
+        });
+      }
+      panel.visible = filtered;
+      ensureMetricsSectionSelection(panel);
+      const selectedGroup = metricsSectionGroup(panel);
+      if (panel.detail) panel.detail.hidden = !(panel.detailOpen && selectedGroup);
+      const filteredSeries = filtered.reduce((sum, group) => sum + group.series.length, 0);
+      sectionVisibleGroups += filtered.length;
+      sectionVisibleSeries += filteredSeries;
+      if (panel.el) panel.el.hidden = filtered.length === 0;
+      if (!filtered.length) {
+        continue;
+      }
+      visiblePanels += 1;
+      if (panel.title) {
+        panel.title.textContent = panel.titleName + ' · ' + filtered.length + ' 组 / ' + filteredSeries + ' series';
+      }
+      if (panel.stats) {
+        panel.stats.textContent = '全部 ' + panel.groups.length + ' 组 / ' + panel.groups.reduce((sum, group) => sum + group.series.length, 0) + ' series';
+      }
+      panel.matrixHover = null;
+      panel.crosshair = null;
+      panel.tipHtml = '';
+      updateMetricsSectionDetail(panel);
+      drawMetricsSectionMatrix(panel);
+      if (panel.detail && !panel.detail.hidden) drawMetricsSectionDetail(panel, null);
+    }
+    visibleGroups += sectionVisibleGroups;
+    visibleSeries += sectionVisibleSeries;
+    if (section.el) section.el.hidden = sectionVisibleGroups === 0;
+    if (section.title) {
+      section.title.textContent = section.info.title + ' · ' + section.panels.length + ' 子类 · ' +
+        sectionVisibleGroups + ' 组 / ' + sectionVisibleSeries + ' series';
+    }
+    if (section.stats) {
+      section.stats.textContent = '全部 ' + section.panels.length + ' 子类 · ' + section.groups.length + ' 组 / ' +
+        sectionSeries + ' series' + (sectionVisibleGroups !== section.groups.length ? ' · 当前显示 ' + sectionVisibleGroups + ' 组' : '');
+    }
+    if (section.hookDoc && section.hookBody) {
+      if (section.info.detail) {
+        section.hookBody.innerHTML = section.info.detail;
+        section.hookDoc.hidden = false;
+      } else {
+        section.hookBody.innerHTML = '';
+        section.hookDoc.hidden = true;
+      }
     }
   }
-  metricsState.matrixHover = null;
-  metricsState.crosshair = null;
-  metricsState.tipHtml = '';
+  metricsState.sharedTime = null;
+  drawMetricsCrosshairOverlays();
   hideTip();
   const counter = document.getElementById('metricsVisibleCount');
   if (counter) {
-    const hidden = metricsState.groups.length - metricsState.visible.length;
-    counter.textContent = '本类 ' + metricsState.visible.length + ' 组 / 全部 ' + metricsState.groups.length + ' 组' +
-      (hidden > 0 ? ' · 其他类别 ' + hidden : '');
+    counter.textContent = metricsState.sections.length + ' 类 · ' + visiblePanels + '/' + metricsState.panels.length +
+      ' 子类 · ' + visibleGroups + '/' + totalGroups +
+      ' 组 · ' + visibleSeries + '/' + totalSeries + ' series';
   }
-  ensureSelectedMetricGroup();
-  updateMetricDetail();
-  drawMetricsMatrix();
-  drawMetricDetail(null);
+  if (metricsState.layoutFrame) cancelAnimationFrame(metricsState.layoutFrame);
+  metricsState.layoutFrame = requestAnimationFrame(() => {
+    metricsState.layoutFrame = requestAnimationFrame(() => {
+      metricsState.layoutFrame = 0;
+      for (const section of metricsState.sections) {
+        for (const panel of section.panels) {
+          if (!panel.el || panel.el.hidden) continue;
+          if (!panel.matrix || !panel.matrix.parentElement) continue;
+          const matrixTarget = Math.max(320, Math.floor((panel.matrix.parentElement ? panel.matrix.parentElement.clientWidth : 0) - 2));
+          const matrixResized = Math.abs(panel.matrix.clientWidth - matrixTarget) > 1;
+          let detailResized = false;
+          if (panel.detail && !panel.detail.hidden && panel.detailCanvas && panel.detailCanvas.parentElement) {
+            const detailTarget = Math.max(320, Math.floor(panel.detailCanvas.parentElement.clientWidth - 2));
+            detailResized = Math.abs(panel.detailCanvas.clientWidth - detailTarget) > 1;
+          }
+          if (!matrixResized && !detailResized) continue;
+          updateMetricsSectionDetail(panel);
+          if (matrixResized) drawMetricsSectionMatrix(panel);
+          if (detailResized) drawMetricsSectionDetail(panel, panel.crosshair);
+        }
+      }
+      drawMetricsCrosshairOverlays();
+    });
+  });
 }
 
 function metricHeatColor(value) {
@@ -3985,73 +4309,284 @@ function metricHeatColor(value) {
 }
 
 function drawMetricSparkline(ctx, group, left, top, width, height, color) {
-  const points = group.linePoints || [];
-  if (!points.length) return;
-  const spanV = Math.max(Math.abs(group.maxV) * 1e-9, group.maxV - group.minV, 1e-12);
+  const buckets = Array.isArray(group.buckets) ? group.buckets : [];
+  if (!buckets.some(Boolean)) return;
   const yTop = top + 3;
   const yBottom = top + height - 3;
-  const yFor = (value) => yBottom - (value - group.minV) / spanV * (yBottom - yTop);
-  const spanT = Math.max(0.0001, metricsState.maxT - metricsState.minT);
-  const xFor = (time) => left + (time - metricsState.minT) / spanT * width;
-  const step = metricsState.intervalMS > 0 ? metricsState.intervalMS : 1000;
-  const maxGap = Math.max(step * 2.5, 2000);
+  const xFor = (bucket) => left + ((bucket.index + 0.5) / METRIC_MATRIX_BUCKETS) * width;
+  const yFor = (value) => {
+    const z = Math.max(-3, Math.min(3, (value - group.robustCenter) / group.robustScale));
+    return yBottom - (z + 3) / 6 * (yBottom - yTop);
+  };
+  const observed = buckets.filter(Boolean);
+  const gaps = [];
+  for (let index = 1; index < observed.length; index++) {
+    const gap = observed[index].t - observed[index - 1].t;
+    if (gap > 0) gaps.push(gap);
+  }
+  gaps.sort((a, b) => a - b);
+  const typicalGap = gaps.length ? metricQuantileSorted(gaps, 0.5) : Math.max(1000, metricsState.intervalMS || 1000);
+  const maxGap = Math.max(typicalGap * 2.5, (metricsState.intervalMS || 1000) * 2.5, 2000);
   const segments = [];
   let segment = [];
-  for (const point of points) {
-    if (segment.length && point.t - segment[segment.length - 1].t > maxGap) {
-      segments.push(segment);
+  for (const bucket of observed) {
+    if (segment.length && bucket.t - segment[segment.length - 1].t > maxGap) {
+      if (segment.length) segments.push(segment);
       segment = [];
     }
-    segment.push(point);
+    segment.push(bucket);
   }
   if (segment.length) segments.push(segment);
   ctx.save();
   ctx.beginPath();
   ctx.rect(left, top, width, height);
   ctx.clip();
+  if (group.insufficient) {
+    ctx.globalAlpha = 0.72;
+    ctx.fillStyle = color;
+    for (const bucket of buckets) {
+      if (!bucket) continue;
+      ctx.beginPath();
+      ctx.arc(xFor(bucket), yFor(bucket.p50), 1.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+    return;
+  }
   for (const part of segments) {
+    if (!group.insufficient && group.rows.length > 1 && part.length > 1) {
+      ctx.beginPath();
+      ctx.moveTo(xFor(part[0]), yFor(part[0].p75));
+      for (let index = 1; index < part.length; index++) ctx.lineTo(xFor(part[index]), yFor(part[index].p75));
+      for (let index = part.length - 1; index >= 0; index--) ctx.lineTo(xFor(part[index]), yFor(part[index].p25));
+      ctx.closePath();
+      ctx.globalAlpha = 0.13;
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      ctx.beginPath();
+      for (let index = 0; index < part.length; index++) {
+        const point = part[index];
+        if (index === 0) ctx.moveTo(xFor(point), yFor(point.p95));
+        else ctx.lineTo(xFor(point), yFor(point.p95));
+      }
+      ctx.setLineDash([3, 2]);
+      ctx.globalAlpha = 0.55;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+    }
     if (part.length === 1) {
       const point = part[0];
       ctx.fillStyle = color;
       ctx.beginPath();
-      ctx.arc(xFor(point.t), yFor(point.v), 2, 0, Math.PI * 2);
+      ctx.arc(xFor(point), yFor(point.p50), 2, 0, Math.PI * 2);
       ctx.fill();
       continue;
     }
     ctx.beginPath();
-    ctx.moveTo(xFor(part[0].t), top + height);
-    for (const point of part) ctx.lineTo(xFor(point.t), yFor(point.v));
-    ctx.lineTo(xFor(part[part.length - 1].t), top + height);
-    ctx.closePath();
-    ctx.globalAlpha = 0.12;
-    ctx.fillStyle = color;
-    ctx.fill();
-    ctx.globalAlpha = 1;
-    ctx.beginPath();
-    ctx.moveTo(xFor(part[0].t), yFor(part[0].v));
+    ctx.moveTo(xFor(part[0]), yFor(part[0].p50));
     for (let index = 1; index < part.length; index++) {
-      ctx.lineTo(xFor(part[index].t), yFor(part[index].v));
+      ctx.lineTo(xFor(part[index]), yFor(part[index].p50));
     }
     ctx.strokeStyle = color;
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = group.insufficient ? 1 : 1.45;
     ctx.stroke();
-    if (part.length <= 80) {
-      ctx.fillStyle = color;
-      for (const point of part) {
-        ctx.beginPath();
-        ctx.arc(xFor(point.t), yFor(point.v), 1.15, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
   }
   ctx.restore();
 }
 
-function drawMetricsMatrix() {
-  const canvas = document.getElementById('metricsMatrix');
+function drawDcmiCardSparkline(ctx, row, group, left, top, width, height, color) {
+  const points = Array.isArray(row && row.points) ? row.points : [];
+  if (!points.length) return false;
+  const spanT = Math.max(0.0001, metricsState.maxT - metricsState.minT);
+  const spanV = Math.max(Math.abs(group.maxV) * 1e-9, group.maxV - group.minV, 1e-12);
+  const flatGroup = !group.changed;
+  const xFor = (t) => left + (t - metricsState.minT) / spanT * width;
+  const yFor = (value) => flatGroup
+    ? top + height / 2
+    : top + (1 - (value - group.minV) / spanV) * height;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(left, top, width, height);
+  ctx.clip();
+  ctx.strokeStyle = 'rgba(52,78,113,.13)';
+  ctx.lineWidth = 1;
+  for (let index = 1; index < 4; index++) {
+    const gridX = left + width * index / 4;
+    ctx.beginPath();
+    ctx.moveTo(gridX, top);
+    ctx.lineTo(gridX, top + height);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  for (let index = 0; index < points.length; index++) {
+    const point = points[index];
+    const x = xFor(point.t);
+    const y = yFor(point.v);
+    if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.15;
+  ctx.stroke();
+  const last = points[points.length - 1];
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(xFor(last.t), yFor(last.v), 1.6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  return true;
+}
+
+function drawDcmiUtilClockMatrix(section) {
+  const canvas = section && section.matrix;
   if (!canvas) return;
-  const visible = metricsState.visible;
-  const rowHeight = 26;
+  const visible = Array.isArray(section.visible) ? section.visible : [];
+  const headerHeight = 34;
+  const rowHeight = 54;
+  const bottom = 26;
+  const height = Math.max(160, headerHeight + visible.length * rowHeight + bottom);
+  const { ctx, width } = fitCanvas(canvas, height);
+  const labelWidth = Math.min(430, Math.max(300, Math.round(width * 0.25)));
+  const plotLeft = labelWidth;
+  const plotWidth = Math.max(240, width - labelWidth - 8);
+  const deviceSet = new Set();
+  for (const group of visible) {
+    for (const row of group.rows) deviceSet.add(row.label);
+  }
+  const devices = Array.from(deviceSet)
+    .sort((a, b) => (metricDcmiDeviceRank(a) - metricDcmiDeviceRank(b)) || a.localeCompare(b));
+  const gap = 4;
+  const cellWidth = Math.max(24, (plotWidth - gap * Math.max(0, devices.length - 1)) / Math.max(1, devices.length));
+  const cellHeight = rowHeight - 12;
+  section.dcmiDeviceLabels = devices;
+  section.matrixLayout = {
+    kind: 'dcmi-cards',
+    labelWidth,
+    plotLeft,
+    plotWidth,
+    top: headerHeight,
+    rowHeight,
+    bottom,
+    height,
+    count: visible.length,
+    cellWidth,
+    gap,
+    devices
+  };
+  ctx.fillStyle = '#081120';
+  ctx.fillRect(0, 0, width, height);
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'left';
+  ctx.font = '10px "Microsoft YaHei", Arial, sans-serif';
+  ctx.fillStyle = '#7890ae';
+  ctx.fillText('指标 / 硬件 · 单位 · 量程', 10, 17);
+  for (let col = 0; col < devices.length; col++) {
+    const cellX = plotLeft + col * (cellWidth + gap);
+    ctx.textAlign = 'center';
+    ctx.font = '9px ui-monospace, SFMono-Regular, Consolas, monospace';
+    ctx.fillStyle = METRIC_LINE_COLORS[col % METRIC_LINE_COLORS.length];
+    ctx.fillText(devices[col], cellX + cellWidth / 2, 17);
+  }
+  if (!visible.length) {
+    ctx.fillStyle = '#7890ae';
+    ctx.font = '11px "Microsoft YaHei", Arial, sans-serif';
+    ctx.fillText('当前筛选没有指标组', 12, 58);
+    return;
+  }
+  for (let index = 0; index < visible.length; index++) {
+    const group = visible[index];
+    const rowY = headerHeight + index * rowHeight;
+    const selected = group.key === section.selectedKey;
+    ctx.fillStyle = index % 2 ? 'rgba(255,255,255,.018)' : 'rgba(255,255,255,.006)';
+    ctx.fillRect(0, rowY, width, rowHeight);
+    if (selected && section.selectedCardIndex < 0) {
+      ctx.fillStyle = 'rgba(76,201,240,.045)';
+      ctx.fillRect(0, rowY, width, rowHeight);
+    }
+    ctx.strokeStyle = 'rgba(36,54,83,.34)';
+    ctx.beginPath();
+    ctx.moveTo(0, rowY + 0.5);
+    ctx.lineTo(width, rowY + 0.5);
+    ctx.stroke();
+    ctx.textAlign = 'left';
+    ctx.font = '10px "Microsoft YaHei", Arial, sans-serif';
+    ctx.fillStyle = selected ? '#ffffff' : '#dbe7f8';
+    ctx.fillText(clipText(ctx, group.name, labelWidth - 18), 10, rowY + 15);
+    ctx.font = '8.5px "Microsoft YaHei", Arial, sans-serif';
+    ctx.fillStyle = '#7890ae';
+    ctx.fillText(clipText(ctx, metricDcmiRowHint(group), labelWidth - 18), 10, rowY + 28);
+    const perCard = devices.length ? Math.round(group.sampleCount / devices.length) : group.sampleCount;
+    ctx.font = '8px ui-monospace, SFMono-Regular, Consolas, monospace';
+    ctx.fillStyle = '#617b9d';
+    ctx.fillText('n=' + fmtCount(group.sampleCount) + ' · ' + fmtCount(perCard) + '点/卡', 10, rowY + 41);
+    for (let col = 0; col < devices.length; col++) {
+      const cellX = plotLeft + col * (cellWidth + gap);
+      const cellY = rowY + 5;
+      const row = group.rows.find((item) => item.label === devices[col]);
+      const color = METRIC_LINE_COLORS[col % METRIC_LINE_COLORS.length];
+      ctx.fillStyle = 'rgba(8,18,34,.88)';
+      ctx.fillRect(cellX, cellY, cellWidth, cellHeight);
+      ctx.strokeStyle = 'rgba(36,54,83,.55)';
+      ctx.strokeRect(cellX + 0.5, cellY + 0.5, cellWidth - 1, cellHeight - 1);
+      if (!row || !row.points.length) {
+        ctx.fillStyle = '#617b9d';
+        ctx.font = '8px ui-monospace, SFMono-Regular, Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('n/a', cellX + cellWidth / 2, cellY + cellHeight / 2 + 3);
+        continue;
+      }
+      drawDcmiCardSparkline(ctx, row, group, cellX + 3, cellY + 3, cellWidth - 6, cellHeight - 17, color);
+      const last = row.points[row.points.length - 1];
+      ctx.textAlign = 'right';
+      ctx.font = '7.5px ui-monospace, SFMono-Regular, Consolas, monospace';
+      ctx.fillStyle = color;
+      ctx.fillText(fmtMetricValue(last.v, group.displayUnit || group.unit), cellX + cellWidth - 3, cellY + cellHeight - 4);
+      if (section.matrixHover && section.matrixHover.index === index && section.matrixHover.cardIndex === col) {
+        ctx.strokeStyle = 'rgba(255,183,3,.85)';
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(cellX + 0.5, cellY + 0.5, cellWidth - 1, cellHeight - 1);
+        if (section.crosshair != null && metricsState.maxT > metricsState.minT) {
+          const ratio = Math.max(0, Math.min(1, (section.crosshair - metricsState.minT) / (metricsState.maxT - metricsState.minT)));
+          const lineX = cellX + 3 + ratio * (cellWidth - 6);
+          ctx.strokeStyle = 'rgba(255,183,3,.7)';
+          ctx.setLineDash([3, 2]);
+          ctx.beginPath();
+          ctx.moveTo(lineX, cellY + 2);
+          ctx.lineTo(lineX, cellY + cellHeight - 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
+      if (selected && section.selectedCardIndex === col) {
+        ctx.strokeStyle = '#4cc9f0';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(cellX + 0.5, cellY + 0.5, cellWidth - 1, cellHeight - 1);
+      }
+    }
+  }
+  ctx.textAlign = 'left';
+  ctx.font = '8px "Microsoft YaHei", Arial, sans-serif';
+  ctx.fillStyle = '#617b9d';
+  ctx.fillText('每格横轴：0s → 60s（所有小格共用）；纵轴：该行指标实际值；点击单元格看单卡详情', plotLeft, height - 8);
+  ctx.strokeStyle = 'rgba(36,54,83,.8)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(0.5, 0.5, width - 1, height - 1);
+}
+
+function drawMetricsSectionMatrix(section) {
+  const canvas = section && section.matrix;
+  if (!canvas) return;
+  if (section.special === 'dcmi-util-clock') {
+    drawDcmiUtilClockMatrix(section);
+    return;
+  }
+  const visible = section.visible;
+  const rowHeight = 34;
   const top = 28;
   const bottom = 6;
   const height = Math.max(96, top + visible.length * rowHeight + bottom);
@@ -4059,12 +4594,13 @@ function drawMetricsMatrix() {
   const labelWidth = Math.min(390, Math.max(190, Math.round(width * 0.30)));
   const plotWidth = Math.max(40, width - labelWidth - 10);
   const plotLeft = labelWidth;
-  metricsState.matrixLayout = {
+  section.matrixLayout = {
     labelWidth,
     plotWidth,
     plotLeft,
     rowHeight,
     top,
+    bottom,
     height,
     count: visible.length
   };
@@ -4097,12 +4633,11 @@ function drawMetricsMatrix() {
     ctx.fillStyle = '#7890ae';
     ctx.fillText(label, Math.max(plotLeft, Math.min(plotLeft + plotWidth - labelWidthPx, labelX)), 12);
   }
-  const bucketWidth = plotWidth / METRIC_MATRIX_BUCKETS;
   for (let index = 0; index < visible.length; index++) {
     const group = visible[index];
     const y = top + index * rowHeight;
-    const plotTop = y + 2;
-    const plotHeight = rowHeight - 4;
+    const plotTop = y + 4;
+    const plotHeight = rowHeight - 9;
     ctx.fillStyle = index % 2 ? 'rgba(255,255,255,.018)' : 'rgba(255,255,255,.006)';
     ctx.fillRect(0, y, width, rowHeight);
     ctx.strokeStyle = 'rgba(36,54,83,.34)';
@@ -4117,17 +4652,26 @@ function drawMetricsMatrix() {
     ctx.fill();
     ctx.textAlign = 'left';
     ctx.font = '10px "Microsoft YaHei", Arial, sans-serif';
-    ctx.fillStyle = '#dbe7f8';
-    const name = clipText(ctx, group.name, Math.max(60, labelWidth - 54));
-    ctx.fillText(name, 14, y + 16);
+    ctx.fillStyle = group.insufficient ? '#8ba0bc' : '#dbe7f8';
+    const name = clipText(ctx, group.name, Math.max(60, labelWidth - 84));
+    ctx.fillText(name, 14, y + 14);
     ctx.textAlign = 'right';
     ctx.font = '9px ui-monospace, SFMono-Regular, Consolas, monospace';
     ctx.fillStyle = group.insufficient ? '#617b9d' : '#7890ae';
-    const suffix = group.insufficient
-      ? '样本不足'
-      : (String(group.kind || '').toLowerCase() === 'counter' ? 'Δ/s' : '') +
-        (group.rows.length > 1 ? (group.kind === 'counter' ? ' · ×' : '×') + group.rows.length : '');
-    ctx.fillText(suffix, labelWidth - 6, y + 16);
+    const suffix = String(group.kind || '').toLowerCase() === 'counter' ? 'Δ/s' : '';
+    ctx.fillText(suffix, labelWidth - 6, y + 14);
+    const unit = group.displayUnit || group.unit;
+    const rangeText = fmtMetricValue(group.minV, unit) + ' – ' + fmtMetricValue(group.maxV, unit);
+    const scopeText = (group.rows.length > 1 ? '×' + group.rows.length + ' · ' : '') +
+      'n=' + fmtCount(group.sampleCount) + (group.insufficient ? ' · 样本不足' : '');
+    ctx.textAlign = 'right';
+    ctx.font = '8px ui-monospace, SFMono-Regular, Consolas, monospace';
+    ctx.fillStyle = '#617b9d';
+    const scopeWidth = ctx.measureText(scopeText).width;
+    ctx.fillText(scopeText, labelWidth - 6, y + 26);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#7890ae';
+    ctx.fillText(clipText(ctx, rangeText, Math.max(60, labelWidth - scopeWidth - 20)), 14, y + 26);
     ctx.strokeStyle = 'rgba(52,78,113,.18)';
     ctx.beginPath();
     ctx.moveTo(plotLeft, y + rowHeight - 3.5);
@@ -4144,56 +4688,49 @@ function drawMetricsMatrix() {
       ctx.textAlign = 'right';
       ctx.font = '9px ui-monospace, SFMono-Regular, Consolas, monospace';
       ctx.fillStyle = '#617b9d';
-      ctx.fillText('无足够采样，未画曲线', plotLeft + plotWidth - 4, y + 16);
+      ctx.fillText('无足够采样，未画曲线', plotLeft + plotWidth - 4, y + 17);
     } else {
       drawMetricSparkline(ctx, group, plotLeft, plotTop, plotWidth, plotHeight, color);
     }
-    if (group.key === metricsState.selectedKey) {
+    if (group.key === section.selectedKey) {
       ctx.strokeStyle = '#4cc9f0';
       ctx.lineWidth = 1.2;
       ctx.strokeRect(plotLeft + 0.5, y + 0.5, plotWidth - 1, rowHeight - 1);
     }
-    if (metricsState.matrixHover && metricsState.matrixHover.index === index) {
+    if (section.matrixHover && section.matrixHover.index === index) {
       ctx.fillStyle = 'rgba(255,255,255,.06)';
       ctx.fillRect(0, y, width, rowHeight);
     }
-  }
-  if (metricsState.matrixHover) {
-    const x = plotLeft + (metricsState.matrixHover.bucket + 0.5) * bucketWidth;
-    ctx.strokeStyle = 'rgba(255,183,3,.85)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(x + 0.5, top - 2);
-    ctx.lineTo(x + 0.5, height - bottom);
-    ctx.stroke();
-  } else if (metricsState.crosshair != null) {
-    const ratio = (metricsState.crosshair - metricsState.minT) / span;
-    const x = plotLeft + Math.max(0, Math.min(1, ratio)) * plotWidth;
-    ctx.setLineDash([3, 3]);
-    ctx.strokeStyle = 'rgba(255,183,3,.55)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(x + 0.5, top - 2);
-    ctx.lineTo(x + 0.5, height - bottom);
-    ctx.stroke();
-    ctx.setLineDash([]);
   }
   ctx.strokeStyle = 'rgba(36,54,83,.8)';
   ctx.lineWidth = 1;
   ctx.strokeRect(0.5, 0.5, width - 1, height - 1);
 }
 
-function metricMatrixHit(ev) {
-  const canvas = document.getElementById('metricsMatrix');
-  const layout = metricsState.matrixLayout;
+function metricsSectionHit(ev, section) {
+  const canvas = section && section.matrix;
+  const layout = section && section.matrixLayout;
   if (!canvas || !layout || !layout.count) return null;
   const point = canvasPos(ev, canvas);
   if (point.y < layout.top || point.y >= layout.top + layout.count * layout.rowHeight) return null;
+  if (layout.kind === 'dcmi-cards') {
+    const index = Math.floor((point.y - layout.top) / layout.rowHeight);
+    const group = section.visible[index];
+    if (!group) return null;
+    if (point.x < layout.plotLeft) return { index, bucket: 0, group, cardIndex: -1 };
+    const stride = layout.cellWidth + layout.gap;
+    let cardIndex = Math.floor((point.x - layout.plotLeft) / stride);
+    cardIndex = Math.max(0, Math.min(layout.devices.length - 1, cardIndex));
+    const cellX = layout.plotLeft + cardIndex * stride;
+    const ratio = Math.max(0, Math.min(1, (point.x - cellX) / layout.cellWidth));
+    const bucket = Math.max(0, Math.min(METRIC_MATRIX_BUCKETS - 1, Math.floor(ratio * METRIC_MATRIX_BUCKETS)));
+    return { index, bucket, group, cardIndex };
+  }
   if (point.x < layout.plotLeft || point.x >= layout.plotLeft + layout.plotWidth) return null;
   const index = Math.floor((point.y - layout.top) / layout.rowHeight);
   let bucket = Math.floor((point.x - layout.plotLeft) / layout.plotWidth * METRIC_MATRIX_BUCKETS);
   bucket = Math.max(0, Math.min(METRIC_MATRIX_BUCKETS - 1, bucket));
-  return { index, bucket, group: metricsState.visible[index] };
+  return { index, bucket, group: section.visible[index] };
 }
 
 function metricMatrixTip(hit) {
@@ -4207,85 +4744,184 @@ function metricMatrixTip(hit) {
     return html + '<br><span class="muted">该时间桶无采样点</span>';
   }
   const unit = group.displayUnit || group.unit;
-  html += '<br><span class="muted">组均值</span> ' + esc(fmtMetricValue(bucket.v, unit));
-  html += ' · <span class="muted">范围</span> ' + esc(fmtMetricValue(bucket.lo, unit)) +
-    ' – ' + esc(fmtMetricValue(bucket.hi, unit));
+  html += '<br><span class="muted">p50</span> ' + esc(fmtMetricValue(bucket.p50, unit));
+  html += ' · <span class="muted">p25–p75</span> ' + esc(fmtMetricValue(bucket.p25, unit)) +
+    ' – ' + esc(fmtMetricValue(bucket.p75, unit));
+  html += '<br><span class="muted">p95</span> ' + esc(fmtMetricValue(bucket.p95, unit)) +
+    ' · <span class="muted">n</span> ' + fmtCount(bucket.n);
+  html += ' · <span class="muted">实际量程</span> ' + esc(fmtMetricValue(group.minV, unit)) +
+    ' – ' + esc(fmtMetricValue(group.maxV, unit));
   html += '<br><span class="muted">点击查看组内 ' + group.rows.length + ' 条曲线</span>';
   return html;
 }
 
-function scheduleMetricFrame() {
-  if (metricsState.frame) return;
-  metricsState.frame = requestAnimationFrame(() => {
-    metricsState.frame = 0;
-    drawMetricsMatrix();
-    drawMetricDetail(metricsState.crosshair);
-    if (metricsState.tipHtml && metricsState.tipEvent) {
-      showTip(metricsState.tipEvent, metricsState.tipHtml);
+function metricDcmiCardTip(hit, section) {
+  const group = hit.group;
+  if (!group) return '';
+  const time = metricsState.minT + (hit.bucket + 0.5) / METRIC_MATRIX_BUCKETS * (metricsState.maxT - metricsState.minT);
+  const label = hit.cardIndex >= 0 && section.dcmiDeviceLabels ? section.dcmiDeviceLabels[hit.cardIndex] : '';
+  let html = '<b>' + esc(group.name) + '</b><br><span class="muted">DCMI · ' +
+    esc(metricDcmiHardwareName(group.name)) + ' · ' + (label ? esc(label) : '8 卡汇总') +
+    ' · ' + fmtClock(time / 1000) + '</span>';
+  if (!label) return html + '<br><span class="muted">点击行标题查看 8 卡详情；点击单元格查看单卡详情</span>';
+  const row = group.rows.find((item) => item.label === label);
+  if (!row || !row.points.length) return html + '<br><span class="muted">该卡无采样点</span>';
+  const nearest = nearestMetricPoint(row.points, time);
+  if (!nearest) return html + '<br><span class="muted">该时间点无采样</span>';
+  const unit = group.displayUnit || group.unit;
+  const range = metricRowActualRange(row);
+  html += '<br><span class="muted">值</span> ' + esc(fmtMetricValue(nearest.v, unit));
+  html += '<br><span class="muted">该卡量程</span> ' + esc(fmtMetricValue(range.minV, unit)) +
+    (range.maxV > range.minV ? ' – ' + esc(fmtMetricValue(range.maxV, unit)) : '（恒定）');
+  html += '<br><span class="muted">该卡采样</span> ' + fmtCount(row.points.length);
+  return html;
+}
+
+function drawMetricsCrosshairOnCanvas(canvas, layout, time) {
+  if (!canvas) return;
+  if (!layout) {
+    fitCanvas(canvas, Math.max(1, (canvas.parentElement && canvas.parentElement.clientHeight) || 1));
+    return;
+  }
+  const height = layout.height || (layout.top + layout.plotHeight + 12);
+  const { ctx } = fitCanvas(canvas, height);
+  if (time == null || time < metricsState.minT || time > metricsState.maxT) return;
+  const span = Math.max(0.0001, metricsState.maxT - metricsState.minT);
+  const ratio = Math.max(0, Math.min(1, (time - metricsState.minT) / span));
+  const left = layout.plotLeft != null ? layout.plotLeft : layout.left;
+  const x = left + ratio * layout.plotWidth;
+  const yStart = Math.max(0, layout.top - 2);
+  const yEnd = layout.plotHeight != null ? layout.top + layout.plotHeight : height - (layout.bottom || 6);
+  ctx.save();
+  ctx.setLineDash([4, 3]);
+  ctx.strokeStyle = 'rgba(255,183,3,.62)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x + 0.5, yStart);
+  ctx.lineTo(x + 0.5, yEnd);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+}
+
+function drawMetricsCrosshairOverlays() {
+  for (const panel of metricsState.panels) {
+    const sectionEl = panel.el && panel.el.closest ? panel.el.closest('.metrics-section') : null;
+    if (panel.el && (panel.el.hidden || (sectionEl && sectionEl.hidden))) continue;
+    if (panel.special !== 'dcmi-util-clock') {
+      drawMetricsCrosshairOnCanvas(panel.matrixCrosshair, panel.matrixLayout, metricsState.sharedTime);
+    }
+    if (!panel.detail || !panel.detail.hidden) {
+      drawMetricsCrosshairOnCanvas(panel.detailCrosshair, panel.detailLayout, metricsState.sharedTime);
+    }
+  }
+}
+
+function scheduleMetricsCrosshairFrame() {
+  if (metricsState.crosshairFrame) return;
+  metricsState.crosshairFrame = requestAnimationFrame(() => {
+    metricsState.crosshairFrame = 0;
+    drawMetricsCrosshairOverlays();
+  });
+}
+
+function setMetricsSharedTime(time) {
+  metricsState.sharedTime = time;
+  scheduleMetricsCrosshairFrame();
+}
+
+function scheduleMetricsSectionFrame(section) {
+  if (!section || section.frame) return;
+  section.frame = requestAnimationFrame(() => {
+    section.frame = 0;
+    drawMetricsSectionMatrix(section);
+    drawMetricsSectionDetail(section, section.crosshair);
+    if (section.tipHtml && section.tipEvent) {
+      showTip(section.tipEvent, section.tipHtml);
     }
   });
 }
 
-function metricsMatrixMove(ev) {
-  const hit = metricMatrixHit(ev);
-  metricsState.matrixHover = hit;
-  metricsState.tipEvent = { clientX: ev.clientX, clientY: ev.clientY };
+function metricsSectionMove(ev, section) {
+  const hit = metricsSectionHit(ev, section);
+  section.matrixHover = hit;
+  section.tipEvent = { clientX: ev.clientX, clientY: ev.clientY };
   if (!hit) {
-    metricsState.crosshair = null;
-    metricsState.tipHtml = '';
+    section.crosshair = null;
+    section.tipHtml = '';
+    setMetricsSharedTime(null);
     hideTip();
-    scheduleMetricFrame();
+    scheduleMetricsSectionFrame(section);
     return;
   }
+  const cardFocus = section.special === 'dcmi-util-clock' && hit.cardIndex >= 0;
   const time = metricsState.minT + (hit.bucket + 0.5) / METRIC_MATRIX_BUCKETS * (metricsState.maxT - metricsState.minT);
-  metricsState.crosshair = time;
-  metricsState.tipHtml = metricMatrixTip(hit);
-  scheduleMetricFrame();
+  section.crosshair = cardFocus || section.special !== 'dcmi-util-clock' ? time : null;
+  section.tipHtml = section.special === 'dcmi-util-clock' ? metricDcmiCardTip(hit, section) : metricMatrixTip(hit);
+  setMetricsSharedTime(section.crosshair);
+  scheduleMetricsSectionFrame(section);
 }
 
-function metricsMatrixLeave() {
-  metricsState.matrixHover = null;
-  metricsState.crosshair = null;
-  metricsState.tipHtml = '';
+function metricsSectionLeave(section) {
+  section.matrixHover = null;
+  section.crosshair = null;
+  section.tipHtml = '';
+  setMetricsSharedTime(null);
   hideTip();
-  scheduleMetricFrame();
+  scheduleMetricsSectionFrame(section);
 }
 
-function metricsMatrixClick(ev) {
-  const hit = metricMatrixHit(ev);
+function metricsSectionClick(ev, section) {
+  const hit = metricsSectionHit(ev, section);
   if (!hit) return;
-  metricsState.selectedKey = hit.group.key;
-  metricsState.showAllDetailRows = false;
-  updateMetricDetail();
-  drawMetricsMatrix();
-  drawMetricDetail(metricsState.crosshair);
+  section.selectedKey = hit.group.key;
+  section.selectedCardIndex = hit.cardIndex == null ? -1 : hit.cardIndex;
+  section.showAllDetailRows = false;
+  section.detailOpen = true;
+  if (section.detail) section.detail.hidden = false;
+  updateMetricsSectionDetail(section);
+  drawMetricsSectionMatrix(section);
+  drawMetricsSectionDetail(section, section.crosshair);
+  drawMetricsCrosshairOverlays();
 }
 
-function updateMetricDetail() {
-  const title = document.getElementById('metricDetailTitle');
-  const sub = document.getElementById('metricDetailSub');
-  const legend = document.getElementById('metricDetailLegend');
-  const group = selectedMetricGroup();
-  if (!title || !sub || !legend) return;
+function updateMetricsSectionDetail(section) {
+  const title = section && section.detailTitle;
+  const sub = section && section.detailSub;
+  const legend = section && section.detailLegend;
+  const toggle = section && section.detailToggle;
+  if (!title || !sub || !legend || !toggle) return;
+  const group = metricsSectionGroup(section);
   if (!group) {
     title.textContent = '未选择指标组';
-    sub.textContent = metricsState.visible.length ? '点击上方矩阵中的一行' : '当前筛选没有指标组';
+    sub.textContent = section.visible.length ? '点击本区块上方矩阵中的一行' : '当前筛选没有指标组';
     legend.innerHTML = '';
+    toggle.hidden = true;
+    toggle.textContent = '';
     return;
   }
   title.textContent = group.name;
   const unit = group.displayUnit || group.unit;
-  const detailRows = metricDetailRows(group);
+  const detailRows = metricDetailRows(group, section);
+  const oneCard = section.special === 'dcmi-util-clock' && section.selectedCardIndex >= 0 && section.dcmiDeviceLabels
+    ? section.dcmiDeviceLabels[section.selectedCardIndex] : '';
+  const selectedRow = oneCard ? group.rows.find((row) => row.label === oneCard) : null;
   const hiddenRows = Math.max(0, group.rows.length - detailRows.length);
-  sub.textContent = group.source + ' · ' + (unit || 'unitless') + ' · ' +
-    group.rows.length + ' series · ' + fmtMetricValue(group.minV, unit) + ' – ' +
-    fmtMetricValue(group.maxV, unit) + (group.kind === 'counter' ? ' · counter 已转 Δ/s' : '') +
-    (hiddenRows ? ' · 图中仅显示变化最大的 ' + detailRows.length + ' 条' : '');
-  const toggle = document.getElementById('metricDetailToggle');
-  if (toggle) {
-    toggle.hidden = group.rows.length <= METRIC_DETAIL_MAX_ROWS;
-    toggle.textContent = metricsState.showAllDetailRows ? '只看前 ' + METRIC_DETAIL_MAX_ROWS + ' 条' : '显示全部 ' + group.rows.length + ' 条';
+  if (oneCard && selectedRow) {
+    const range = metricRowActualRange(selectedRow);
+    title.textContent = group.name + ' · ' + oneCard;
+    sub.textContent = 'DCMI · ' + metricDcmiHardwareName(group.name) + ' · ' + (unit || 'unitless') + ' · ' +
+      oneCard + ' · n=' + fmtCount(selectedRow.points.length) + ' · ' +
+      fmtMetricValue(range.minV, unit) + (range.maxV > range.minV ? ' – ' + fmtMetricValue(range.maxV, unit) : '（恒定）');
+  } else {
+    sub.textContent = group.source + ' · ' + (unit || 'unitless') + ' · ' +
+      group.rows.length + ' series · n=' + fmtCount(group.sampleCount) + ' · ' +
+      fmtMetricValue(group.minV, unit) + ' – ' + fmtMetricValue(group.maxV, unit) +
+      (group.kind === 'counter' ? ' · counter 已转 Δ/s' : '') +
+      (hiddenRows ? ' · 图中仅显示变化最大的 ' + detailRows.length + ' 条' : '');
   }
+  toggle.hidden = oneCard || group.rows.length <= METRIC_DETAIL_MAX_ROWS;
+  toggle.textContent = section.showAllDetailRows ? '只看前 ' + METRIC_DETAIL_MAX_ROWS + ' 条' : '显示全部 ' + group.rows.length + ' 条';
   legend.innerHTML = detailRows.map((row) => {
     const last = row.points.length ? row.points[row.points.length - 1].v : NaN;
     return '<span class="metric-legend-chip" title="' + esc(row.label) + '">' +
@@ -4294,16 +4930,16 @@ function updateMetricDetail() {
   }).join('');
 }
 
-function drawMetricDetail(crosshairT) {
-  const canvas = document.getElementById('metricDetailCanvas');
+function drawMetricsSectionDetail(section, crosshairT) {
+  const canvas = section && section.detailCanvas;
   if (!canvas) return;
-  const group = selectedMetricGroup();
+  const group = metricsSectionGroup(section);
   if (!group) {
     const { ctx, width } = fitCanvas(canvas, 130);
     ctx.fillStyle = '#7890ae';
     ctx.font = '11px "Microsoft YaHei", Arial, sans-serif';
     ctx.fillText('选择一个指标组后显示组内曲线', 12, 48);
-    metricsState.detailLayout = null;
+    section.detailLayout = null;
     return;
   }
   const height = 230;
@@ -4314,11 +4950,28 @@ function drawMetricDetail(crosshairT) {
   const bottom = 26;
   const plotWidth = Math.max(40, width - left - right);
   const plotHeight = Math.max(40, height - top - bottom);
-  metricsState.detailLayout = { left, top, plotWidth, plotHeight };
+  section.detailLayout = { left, top, plotWidth, plotHeight, height };
   const spanT = Math.max(0.0001, metricsState.maxT - metricsState.minT);
-  const spanV = Math.max(Math.abs(group.maxV) * 1e-9, group.maxV - group.minV, 1e-12);
+  let scaleMin = group.minV;
+  let scaleMax = group.maxV;
+  if (section.special === 'dcmi-util-clock' && section.selectedCardIndex >= 0 && section.dcmiDeviceLabels) {
+    const cardLabel = section.dcmiDeviceLabels[section.selectedCardIndex];
+    const cardRow = group.rows.find((row) => row.label === cardLabel);
+    if (cardRow) {
+      const range = metricRowActualRange(cardRow);
+      scaleMin = range.minV;
+      scaleMax = range.maxV;
+      if (scaleMax === scaleMin) {
+        const pad = Math.max(Math.abs(scaleMin) * 0.01, 1e-9);
+        scaleMin -= pad;
+        scaleMax += pad;
+      }
+    }
+  }
+  if (scaleMax === scaleMin) scaleMax = scaleMin + Math.max(Math.abs(scaleMin) * 0.01, 1e-9);
+  const spanV = Math.max(Math.abs(scaleMax) * 1e-9, scaleMax - scaleMin, 1e-12);
   const xFor = (t) => left + (t - metricsState.minT) / spanT * plotWidth;
-  const yFor = (v) => top + (1 - (v - group.minV) / spanV) * plotHeight;
+  const yFor = (v) => top + (1 - (v - scaleMin) / spanV) * plotHeight;
   ctx.font = '9px ui-monospace, SFMono-Regular, Consolas, monospace';
   ctx.textBaseline = 'alphabetic';
   for (let index = 0; index <= 4; index++) {
@@ -4328,7 +4981,7 @@ function drawMetricDetail(crosshairT) {
     ctx.moveTo(left, y + 0.5);
     ctx.lineTo(left + plotWidth, y + 0.5);
     ctx.stroke();
-    const value = group.maxV - spanV * index / 4;
+    const value = scaleMax - spanV * index / 4;
     ctx.fillStyle = '#7890ae';
     ctx.textAlign = 'right';
     ctx.fillText(fmtMetricValue(value, group.displayUnit || group.unit), left - 6, y + 3);
@@ -4349,7 +5002,7 @@ function drawMetricDetail(crosshairT) {
     ctx.textAlign = 'left';
     ctx.fillText(label, Math.max(left, Math.min(left + plotWidth - labelWidth, labelX)), height - 8);
   }
-  const rows = metricDetailRows(group);
+  const rows = metricDetailRows(group, section);
   for (const row of rows) {
     if (!row.points.length) continue;
     ctx.beginPath();
@@ -4370,15 +5023,6 @@ function drawMetricDetail(crosshairT) {
     }
   }
   if (crosshairT != null && crosshairT >= metricsState.minT && crosshairT <= metricsState.maxT) {
-    const x = xFor(crosshairT);
-    ctx.setLineDash([3, 3]);
-    ctx.strokeStyle = 'rgba(255,183,3,.85)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(x + 0.5, top);
-    ctx.lineTo(x + 0.5, top + plotHeight);
-    ctx.stroke();
-    ctx.setLineDash([]);
     for (const row of rows) {
       const nearest = nearestMetricPoint(row.points, crosshairT);
       if (!nearest) continue;
@@ -4393,10 +5037,10 @@ function drawMetricDetail(crosshairT) {
   ctx.strokeRect(0.5, 0.5, width - 1, height - 1);
 }
 
-function metricDetailTip(group, time) {
+function metricDetailTip(group, time, section) {
   let html = '<b>' + esc(group.name) + '</b><br><span class="muted">' + esc(group.source) +
     ' · ' + fmtClock(time / 1000) + '</span>';
-  for (const row of metricDetailRows(group)) {
+  for (const row of metricDetailRows(group, section)) {
     const nearest = nearestMetricPoint(row.points, time);
     if (!nearest) continue;
     html += '<div><i style="display:inline-block;width:6px;height:6px;border-radius:50%;background:' +
@@ -4406,33 +5050,36 @@ function metricDetailTip(group, time) {
   return html;
 }
 
-function metricsDetailMove(ev) {
-  const group = selectedMetricGroup();
-  const canvas = document.getElementById('metricDetailCanvas');
-  const layout = metricsState.detailLayout;
+function metricsSectionDetailMove(ev, section) {
+  const group = metricsSectionGroup(section);
+  const canvas = section && section.detailCanvas;
+  const layout = section && section.detailLayout;
   if (!group || !canvas || !layout) return;
   const point = canvasPos(ev, canvas);
   if (point.x < layout.left || point.x > layout.left + layout.plotWidth ||
       point.y < layout.top || point.y > layout.top + layout.plotHeight) {
-    metricsState.crosshair = null;
-    metricsState.tipHtml = '';
+    section.crosshair = null;
+    section.tipHtml = '';
+    setMetricsSharedTime(null);
     hideTip();
-    scheduleMetricFrame();
+    scheduleMetricsSectionFrame(section);
     return;
   }
   const ratio = Math.max(0, Math.min(1, (point.x - layout.left) / layout.plotWidth));
   const time = metricsState.minT + ratio * (metricsState.maxT - metricsState.minT);
-  metricsState.crosshair = time;
-  metricsState.tipEvent = { clientX: ev.clientX, clientY: ev.clientY };
-  metricsState.tipHtml = metricDetailTip(group, time);
-  scheduleMetricFrame();
+  section.crosshair = time;
+  section.tipEvent = { clientX: ev.clientX, clientY: ev.clientY };
+  section.tipHtml = metricDetailTip(group, time, section);
+  setMetricsSharedTime(time);
+  scheduleMetricsSectionFrame(section);
 }
 
-function metricsDetailLeave() {
-  metricsState.crosshair = null;
-  metricsState.tipHtml = '';
+function metricsSectionDetailLeave(section) {
+  section.crosshair = null;
+  section.tipHtml = '';
+  setMetricsSharedTime(null);
   hideTip();
-  scheduleMetricFrame();
+  scheduleMetricsSectionFrame(section);
 }
 
 function renderMetricsSmallMultiples() {
@@ -4443,8 +5090,9 @@ function renderMetricsSmallMultiples() {
   const meta = document.getElementById('metricsMeta');
   if (!series.length || metrics.available === false) {
     metricsState.groups = [];
-    metricsState.visible = [];
-    metricsState.selectedKey = '';
+    metricsState.sections = [];
+    metricsState.panels = [];
+    metricsState.panels = [];
     const reason = !series.length ? '未采集 metrics。' : '指标不可用：' + viewReason(metrics, '没有指标数据');
     host.innerHTML = '<div class="empty">' + esc(reason) + '</div>';
     if (meta) meta.textContent = metrics.reason ? '原因：' + metrics.reason : '';
@@ -4453,18 +5101,29 @@ function renderMetricsSmallMultiples() {
   const groups = buildMetricGroups(series);
   const range = metricTimeRange(groups);
   metricsState.groups = groups;
-  const availableSources = Array.from(new Set(groups.map((group) => group.source)));
-  const preferredSources = ['dcmi', 'npu-smi-hccs', 'driver-ebpf'];
-  if (!metricsState.source || !availableSources.includes(metricsState.source)) {
-    metricsState.source = preferredSources.find((source) => availableSources.includes(source)) || availableSources[0] || '';
-  }
   metricsState.minT = range.minT;
   metricsState.maxT = range.maxT;
   metricsState.intervalMS = numeric(metrics.interval_ms, 0);
   for (const group of groups) buildMetricGroupBuckets(group, range.minT, range.maxT);
-  if (!groups.some((group) => group.key === metricsState.selectedKey)) {
-    metricsState.selectedKey = groups.length ? groups[0].key : '';
+  const previousPanels = new Map(metricsState.panels.map((panel) => [panel.key, {
+    selectedKey: panel.selectedKey,
+    selectedCardIndex: panel.selectedCardIndex,
+    showAllDetailRows: panel.showAllDetailRows,
+    detailOpen: !!panel.detailOpen
+  }]));
+  const sections = buildMetricsSections(groups);
+  for (const section of sections) {
+    for (const panel of section.panels) {
+      const previous = previousPanels.get(panel.key);
+      if (!previous) continue;
+      panel.selectedKey = previous.selectedKey;
+      panel.selectedCardIndex = previous.selectedCardIndex;
+      panel.showAllDetailRows = previous.showAllDetailRows;
+      panel.detailOpen = previous.detailOpen;
+    }
   }
+  metricsState.sections = sections;
+  metricsState.panels = sections.flatMap((section) => section.panels);
   const labels = [];
   labels.push(fmtCount(series.length) + ' series / ' + groups.length + ' 组');
   if (metrics.samples) labels.push(fmtCount(metrics.samples) + ' samples');
@@ -4477,27 +5136,107 @@ function renderMetricsSmallMultiples() {
   if (metrics.clock_quality) labels.push('时钟 ' + metrics.clock_quality);
   if (meta) meta.textContent = labels.join(' · ');
   host.innerHTML =
-    '<div class="metrics-category-head"><h3 id="metricsCategoryTitle"></h3><p id="metricsCategoryNote"></p></div>' +
-    '<details class="metrics-hook-doc" id="metricsHookDoc"><summary>指标与 hook 语义（当前类别）</summary><div id="metricsHookDocBody"></div></details>' +
     '<div class="metrics-toolbar">' +
-      '<div class="metrics-source-tabs" id="metricsSourceTabs"></div>' +
       '<input type="search" id="metricsSearch" class="metrics-search" placeholder="搜索指标 / 来源 / 标签" aria-label="搜索指标组">' +
       '<label class="metrics-toggle"><input type="checkbox" id="metricsChangedOnly"> 只看有变化</label>' +
       '<select id="metricsSort" class="metrics-sort" aria-label="指标排序">' +
         '<option value="change">按变化排序</option>' +
-        '<option value="source">按来源排序</option>' +
+        '<option value="source">按原始顺序</option>' +
       '</select>' +
       '<span class="metrics-visible-count" id="metricsVisibleCount"></span>' +
     '</div>' +
-    '<div class="metrics-scale"><span class="muted">每行一条组均值曲线；纵轴按本行 min–max 归一化；counter 已转 Δ/s；点击行查看组内实际曲线</span></div>' +
-    '<div class="metrics-matrix-wrap"><canvas id="metricsMatrix" tabindex="0" aria-label="指标组矩阵，点击行查看曲线"></canvas></div>' +
-    '<div class="metrics-detail" id="metricsDetail">' +
-      '<div class="metrics-detail-head">' +
-        '<div class="metrics-detail-title"><h3 id="metricDetailTitle"></h3><p id="metricDetailSub"></p><button type="button" id="metricDetailToggle" class="metric-detail-toggle" hidden></button></div>' +
-        '<div class="metrics-detail-legend" id="metricDetailLegend"></div>' +
+    '<div class="metrics-section-intro muted">六类指标同页独立展示；每类内部再按语义拆成独立子矩阵：每个子类各有自己的矩阵、选中行、十字线和详情曲线，互不切换。</div>' +
+    '<div class="metrics-section-list" id="metricsSectionList"></div>';
+  const list = document.getElementById('metricsSectionList');
+  if (!list) return;
+  list.innerHTML = sections.map((section, index) => {
+    const info = section.info;
+    const panelsHtml = section.panels.map((panel, panelIndex) =>
+      '<section class="metrics-panel" data-metric-panel="' + index + '-' + panelIndex + '">' +
+        '<div class="metrics-panel-head">' +
+          '<div>' +
+            '<h4 class="metrics-panel-title"></h4>' +
+            '<p class="metrics-panel-note">' + esc(panel.note) + '</p>' +
+          '</div>' +
+          '<span class="metrics-panel-stats"></span>' +
+        '</div>' +
+        (panel.special === 'dcmi-util-clock' ?
+          '<div class="metrics-dcmi-guide">' +
+            '<div><b>数据来源</b> DCMI（<code>dcmi_probe_ext</code>，npu-smi 设备接口），<b>不是 eBPF uprobe/kprobe hook</b>；默认采样 10s。AICore 对应 <code>npu_aicore_utilization_ratio</code>（利用率）和 <code>npu_aicore_clock_mhz / max / ratio</code>（频率）；driver hook 只采驱动事件，不采 AICore 利用率。</div>' +
+            '<div><b>横轴</b> 时间 0–60s；<b>纵轴</b> 每个小格内是该行指标的实际值（同一行使用同一量程，见左侧）；<b>列</b> NPU-0 … NPU-7，一卡一列。</div>' +
+            '<div><b>怎么看</b> 同一行横向比较 8 张卡；利用率长期低但请求排队 → 瓶颈不在算力；频率低于 max 或 <code>npu_aicore_clock_ratio</code> 明显小于 100% → 先查降频；单卡明显偏离 → 点该卡单元格看该卡曲线。</div>' +
+          '</div>' +
+          '<div class="metrics-scale"><span class="muted">每行一个指标 · 每列一张卡 · 每格一条卡内时间曲线；点击单元格查看单卡详情，点击行标题查看 8 卡对比</span></div>' :
+          '<div class="metrics-scale"><span class="muted">p50 实线 · p25–p75 带 · p95 虚线；纵轴组内 robust z（±3σ），左侧实际 min–max / n；counter 转 Δ/s；点击行查看组内曲线</span></div>') +
+        '<div class="metrics-matrix-wrap">' +
+          '<canvas class="metrics-panel-matrix" tabindex="0" aria-label="' + esc(section.label + ' ' + panel.titleName) + '指标组矩阵，点击行查看曲线"></canvas>' +
+          '<canvas class="metrics-panel-matrix-crosshair metrics-section-crosshair" aria-hidden="true"></canvas>' +
+        '</div>' +
+        '<div class="metrics-panel-detail metrics-detail" hidden>' +
+          '<div class="metrics-detail-head">' +
+            '<div class="metrics-detail-title">' +
+              '<h3 class="metrics-panel-detail-title"></h3>' +
+              '<p class="metrics-panel-detail-sub"></p>' +
+              '<button type="button" class="metric-detail-toggle metrics-panel-detail-toggle" hidden></button>' +
+            '</div>' +
+            '<div class="metrics-panel-detail-legend metrics-detail-legend"></div>' +
+          '</div>' +
+          '<div class="metrics-detail-chart">' +
+            '<canvas class="metrics-panel-detail-canvas"></canvas>' +
+            '<canvas class="metrics-panel-detail-crosshair metrics-section-crosshair metrics-section-detail-crosshair" aria-hidden="true"></canvas>' +
+          '</div>' +
+        '</div>' +
+      '</section>'
+    ).join('');
+    return '<section class="metrics-section" data-metric-section="' + index + '">' +
+      '<div class="metrics-category-head">' +
+        '<h3 class="metrics-section-title"></h3>' +
+        '<p class="metrics-section-note">' + esc(info.note) + '</p>' +
+        '<div class="metrics-section-stats"></div>' +
       '</div>' +
-      '<div class="metrics-detail-chart"><canvas id="metricDetailCanvas"></canvas></div>' +
-    '</div>';
+      '<details class="metrics-hook-doc"><summary>指标与 hook 语义（本类）</summary><div class="metrics-hook-body"></div></details>' +
+      '<div class="metrics-panel-list">' + panelsHtml + '</div>' +
+    '</section>';
+  }).join('');
+  sections.forEach((section, index) => {
+    section.el = list.children[index];
+    section.title = section.el.querySelector('.metrics-section-title');
+    section.stats = section.el.querySelector('.metrics-section-stats');
+    section.hookDoc = section.el.querySelector('.metrics-hook-doc');
+    section.hookBody = section.el.querySelector('.metrics-hook-body');
+    const panelEls = section.el.querySelectorAll('.metrics-panel');
+    section.panels.forEach((panel, panelIndex) => {
+      panel.el = panelEls[panelIndex];
+      panel.title = panel.el.querySelector('.metrics-panel-title');
+      panel.stats = panel.el.querySelector('.metrics-panel-stats');
+      panel.matrix = panel.el.querySelector('.metrics-panel-matrix');
+      panel.matrixCrosshair = panel.el.querySelector('.metrics-panel-matrix-crosshair');
+      panel.detail = panel.el.querySelector('.metrics-panel-detail');
+      panel.detailCanvas = panel.el.querySelector('.metrics-panel-detail-canvas');
+      panel.detailCrosshair = panel.el.querySelector('.metrics-panel-detail-crosshair');
+      panel.detailTitle = panel.el.querySelector('.metrics-panel-detail-title');
+      panel.detailSub = panel.el.querySelector('.metrics-panel-detail-sub');
+      panel.detailLegend = panel.el.querySelector('.metrics-panel-detail-legend');
+      panel.detailToggle = panel.el.querySelector('.metrics-panel-detail-toggle');
+      if (panel.matrix) {
+        panel.matrix.addEventListener('mousemove', (ev) => metricsSectionMove(ev, panel));
+        panel.matrix.addEventListener('mouseleave', () => metricsSectionLeave(panel));
+        panel.matrix.addEventListener('click', (ev) => metricsSectionClick(ev, panel));
+      }
+      if (panel.detailCanvas) {
+        panel.detailCanvas.addEventListener('mousemove', (ev) => metricsSectionDetailMove(ev, panel));
+        panel.detailCanvas.addEventListener('mouseleave', () => metricsSectionDetailLeave(panel));
+      }
+      if (panel.detailToggle) {
+        panel.detailToggle.addEventListener('click', () => {
+          panel.showAllDetailRows = !panel.showAllDetailRows;
+          updateMetricsSectionDetail(panel);
+          drawMetricsSectionDetail(panel, panel.crosshair);
+        });
+      }
+      if (panel.detail) panel.detail.hidden = !(panel.detailOpen && metricsSectionGroup(panel));
+    });
+  });
   const search = document.getElementById('metricsSearch');
   if (search) {
     search.value = metricsState.query;
@@ -4522,26 +5261,6 @@ function renderMetricsSmallMultiples() {
       renderMetricsFiltered();
     });
   }
-  const matrix = document.getElementById('metricsMatrix');
-  if (matrix) {
-    matrix.addEventListener('mousemove', metricsMatrixMove);
-    matrix.addEventListener('mouseleave', metricsMatrixLeave);
-    matrix.addEventListener('click', metricsMatrixClick);
-  }
-  const detailCanvas = document.getElementById('metricDetailCanvas');
-  if (detailCanvas) {
-    detailCanvas.addEventListener('mousemove', metricsDetailMove);
-    detailCanvas.addEventListener('mouseleave', metricsDetailLeave);
-  }
-  const detailToggle = document.getElementById('metricDetailToggle');
-  if (detailToggle) {
-    detailToggle.addEventListener('click', () => {
-      metricsState.showAllDetailRows = !metricsState.showAllDetailRows;
-      updateMetricDetail();
-      drawMetricDetail(metricsState.crosshair);
-    });
-  }
-  renderMetricsSourceTabs();
   renderMetricsFiltered();
 }
 
@@ -5028,7 +5747,7 @@ function init() {
     drawSubsecondHeatmap();
     drawAggregateBands();
     renderTailCohort();
-    renderMetricsSmallMultiples();
+    renderMetricsFiltered();
   }, 140));
 }
 
