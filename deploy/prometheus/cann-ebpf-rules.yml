@@ -8,7 +8,7 @@ groups:
           severity: warning
         annotations:
           summary: "cann-ebpf 丢事件（{{ $labels.run_id }}）"
-          description: "ringbuf dropped_events_total > 0，检查采样阈值与 ringbuf 大小。"
+          description: "ringbuf dropped_events_total > 0；检查采样阈值与 ringbuf 大小。"
 
       - alert: CannEbpfHbmPressure
         expr: cann_ebpf_hardware_device_hbm_free_percent < 5
@@ -35,7 +35,45 @@ groups:
           severity: info
         annotations:
           summary: "host off-CPU 比例 >50%"
-          description: "host 线程大量等待；结合 futex ratio 与 span 判断锁竞争/调度。"
+          description: "host 线程大量等待；结合 futex ratio 与 span 判断锁竞争或调度。"
+
+      # --- 设备侧（msprof / DCMI / HCCS）新增规则 ---
+
+      - alert: CannEbpfAiCoreIcacheMissHigh
+        expr: max by (device) (npu_ai_core_icache_miss_rate) > 0.2
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "device {{ $labels.device }} AI Core icache 缺失率 >20%"
+          description: "指令流水频繁取指失败，通常是算子过多或代码布局差；结合 mac_ratio 判断是否真正受限。"
+
+      - alert: CannEbpfMemoryBoundHigh
+        expr: max by (device) (npu_ai_vector_core_memory_bound) > 1.5
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "device {{ $labels.device }} 向量核访存受限 >1.5"
+          description: "memory_bound 持续偏高说明瓶颈在 HBM/L2 带宽，而非算力；对照 npu_hbm_bandwidth_util_ratio。"
+
+      - alert: CannEbpfHccsLinkError
+        expr: increase(npu_hccs_retry_total[10m]) > 0 or increase(npu_hccs_error_total[10m]) > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "HCCS lane {{ $labels.lane }} 出现重传/错误"
+          description: "retry/error 应长期为 0；非 0 优先查链路与光模块，不要先怀疑业务。"
+
+      - alert: CannEbpfPlatformInfoMissing
+        expr: absent(npu_platform_info)
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "缺少平台版本信息"
+          description: "无法确定 driver/firmware/kernel 版本，跨版本数据不可比；检查采集是否启动。"
 
       - alert: CannEbpfExporterDown
         expr: up{job="cann-ebpf"} == 0
@@ -44,4 +82,4 @@ groups:
           severity: warning
         annotations:
           summary: "cann-ebpf exporter 不可达"
-          description: "检查 metrics --listen 进程与端口。"
+          description: "Prometheus 抓取失败；检查 metrics 服务与端口。"

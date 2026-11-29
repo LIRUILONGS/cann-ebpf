@@ -29,7 +29,7 @@ func cmdMetrics(args []string) int {
 	if strings.TrimSpace(*listen) != "" {
 		return serveMetrics(*input, *listen)
 	}
-	text, run, err := export.Build(*input)
+	text, run, err := export.BuildAll(*input)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "metrics: %v\n", err)
 		return 4
@@ -51,7 +51,7 @@ func serveMetrics(input, addr string) int {
 	mux.HandleFunc("/metrics", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
-		text, _, err := export.Build(input)
+		text, _, err := export.BuildAll(input)
 		if err != nil {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			fmt.Fprintf(w, "# cann-ebpf metrics error: %s\n", err)

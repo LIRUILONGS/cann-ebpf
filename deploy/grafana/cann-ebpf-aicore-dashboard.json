@@ -1,0 +1,87 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "graphTooltip": 1,
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "AI Core 各 pipe 利用率（每核）",
+      "description": "来源 msprof system profiling（sample-based），设备级聚合，不能归因到单个进程或请求。",
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 0 },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0 }, "overrides": [] },
+      "targets": [
+        { "expr": "npu_ai_core_mac_ratio", "legendFormat": "{{device}} {{core}} cube" },
+        { "expr": "npu_ai_core_mte2_ratio", "legendFormat": "{{device}} {{core}} mte2" }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "AI Core icache 缺失率",
+      "description": "持续偏高说明指令取指受限，算子过多或代码布局差。",
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 0 },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1 }, "overrides": [] },
+      "targets": [
+        { "expr": "max by (device) (npu_ai_core_icache_miss_rate)", "legendFormat": "{{device}}" }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "向量核访存受限程度",
+      "description": "memory_bound 持续 >1.5 说明瓶颈在 HBM/L2 带宽而不是算力。",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 9 },
+      "fieldConfig": { "defaults": { "unit": "none", "min": 0 }, "overrides": [] },
+      "targets": [
+        { "expr": "max by (device) (npu_ai_vector_core_memory_bound)", "legendFormat": "{{device}}" }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "HCCS 重传 / 错误（应长期为 0）",
+      "description": "retry/error 非 0 优先查链路与光模块。",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 9 },
+      "fieldConfig": { "defaults": { "unit": "short", "min": 0 }, "overrides": [] },
+      "targets": [
+        { "expr": "increase(npu_hccs_retry_total[5m])", "legendFormat": "{{device}} lane{{lane}} retry" },
+        { "expr": "increase(npu_hccs_error_total[5m])", "legendFormat": "{{device}} lane{{lane}} error" }
+      ]
+    },
+    {
+      "type": "table",
+      "title": "平台版本（兼容性矩阵）",
+      "description": "一次运行的数据只有在该矩阵一致时才可比。",
+      "gridPos": { "h": 6, "w": 24, "x": 0, "y": 17 },
+      "targets": [
+        {
+          "expr": "npu_platform_info",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": { "Time": true, "Value": true, "__name__": true, "job": true, "instance": true },
+            "renameByName": {
+              "driver_version": "Driver",
+              "firmware_version": "Firmware",
+              "ascendhal_version": "AscendHAL",
+              "kernel_release": "Kernel",
+              "arch": "Arch",
+              "cann_version": "CANN"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "refresh": "1m",
+  "schemaVersion": 39,
+  "tags": ["cann-ebpf", "ascend", "aicore"],
+  "templating": { "list": [] },
+  "time": { "from": "now-3h", "to": "now" },
+  "timezone": "browser",
+  "title": "cann-ebpf · 设备侧（AI Core / HCCS）",
+  "uid": "cann-ebpf-aicore",
+  "version": 1
+}
