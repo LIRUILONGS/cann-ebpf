@@ -46,6 +46,8 @@ func run(args []string) int {
 		return cmdMetrics(args[1:])
 	case "sample":
 		return cmdSample(args[1:])
+	case "analytics":
+		return cmdAnalytics(args[1:])
 	case "stacks":
 		return cmdStacks(args[1:])
 	case "report":
@@ -65,7 +67,7 @@ func run(args []string) int {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: cann-ebpf <validate|preflight|discover|attach|attach-tracefs|trace|diagnose|metrics|sample|stacks|report|report-once|pids|version> [flags]")
+	fmt.Fprintln(os.Stderr, "usage: cann-ebpf <validate|preflight|discover|attach|attach-tracefs|trace|diagnose|metrics|sample|analytics|stacks|report|report-once|pids|version> [flags]")
 }
 
 func cmdValidate(args []string) int {
