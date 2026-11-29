@@ -3,6 +3,7 @@ package discovery
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -10,7 +11,7 @@ import (
 )
 
 func TestParseStat(t *testing.T) {
-	comm, ppid, start, err := parseStat("123 (a b) S 42 1 1 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 999 0")
+	comm, ppid, start, _, err := parseStat("123 (a b) S 42 1 1 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 999 0")
 	if err != nil {
 		t.Fatalf("parseStat: %v", err)
 	}
@@ -20,7 +21,7 @@ func TestParseStat(t *testing.T) {
 }
 
 func TestParseStatMalformed(t *testing.T) {
-	if _, _, _, err := parseStat("not a stat line"); err == nil {
+	if _, _, _, _, err := parseStat("not a stat line"); err == nil {
 		t.Fatal("expected malformed stat error")
 	}
 }
@@ -149,5 +150,33 @@ func TestGlobLibraryRecursive(t *testing.T) {
 	got := globLibrary(root, "/usr/local/Ascend/**/lib64/libascendcl.so")
 	if len(got) != 1 || !strings.HasSuffix(filepath.ToSlash(got[0]), "/lib64/libascendcl.so") {
 		t.Fatalf("glob result = %#v", got)
+	}
+}
+
+// A zombie still exists in /proc and still matches pgrep -f, but has no maps or
+// threads; selecting it produces an empty run instead of an error.
+func TestIsZombieDetectsState(t *testing.T) {
+	root := t.TempDir()
+	writeStat := func(pid int, state string) {
+		dir := filepath.Join(root, strconv.Itoa(pid))
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		body := "1234 (worker) " + state + " 1 1 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 999 0"
+		if err := os.WriteFile(filepath.Join(dir, "stat"), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeStat(10, "Z")
+	writeStat(11, "S")
+
+	if !IsZombie(root, 10) {
+		t.Error("pid 10 should be a zombie")
+	}
+	if IsZombie(root, 11) {
+		t.Error("pid 11 is running")
+	}
+	if IsZombie(root, 999) {
+		t.Error("a missing pid is not a zombie")
 	}
 }

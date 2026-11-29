@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"cann-ebpf/internal/discovery"
 )
 
 // cmdPIDs prints host PIDs for a known target profile. It does not attach,
@@ -36,9 +38,16 @@ func cmdPIDs(args []string) int {
 		seen := map[int]struct{}{}
 		for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 			pid, err := strconv.Atoi(strings.TrimSpace(line))
-			if err == nil && pid > 0 {
-				seen[pid] = struct{}{}
+			if err != nil || pid <= 0 {
+				continue
 			}
+			// pgrep -f also matches zombies left behind by a restarted service.
+			// Printing one as the target is how a run ends up empty, so they are
+			// dropped here.
+			if discovery.IsZombie("/proc", pid) {
+				continue
+			}
+			seen[pid] = struct{}{}
 		}
 		pids := make([]int, 0, len(seen))
 		for pid := range seen {

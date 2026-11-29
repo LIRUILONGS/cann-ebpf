@@ -23,14 +23,18 @@ type MapEntry struct {
 }
 
 type Process struct {
-	PID            int               `json:"pid"`
-	PPID           int               `json:"ppid"`
-	Comm           string            `json:"comm"`
-	Cmdline        string            `json:"cmdline"`
-	Exe            string            `json:"exe"`
-	Root           string            `json:"root"`
-	Cgroup         string            `json:"cgroup"`
-	StartTime      uint64            `json:"start_time"`
+	PID       int    `json:"pid"`
+	PPID      int    `json:"ppid"`
+	Comm      string `json:"comm"`
+	Cmdline   string `json:"cmdline"`
+	Exe       string `json:"exe"`
+	Root      string `json:"root"`
+	Cgroup    string `json:"cgroup"`
+	StartTime uint64 `json:"start_time"`
+	// State is the single-letter process state from /proc/<pid>/stat. A zombie
+	// ("Z") still appears in /proc and still matches pgrep -f, but it holds no
+	// maps, no exe and no threads, so selecting it silently yields an empty run.
+	State          string            `json:"state,omitempty"`
 	BootID         string            `json:"boot_id"`
 	Maps           []MapEntry        `json:"maps"`
 	Namespaces     map[string]string `json:"namespaces"`
@@ -59,6 +63,12 @@ func FindProcesses(procRoot string) ([]*Process, error) {
 		if err != nil {
 			continue
 		}
+		// A zombie has no maps, exe or threads. Reporting it as a candidate is
+		// how an auto-selected target ends up producing an empty run, so it is
+		// dropped here rather than at every call site.
+		if p.State == "Z" || p.State == "X" {
+			continue
+		}
 		out = append(out, p)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].PID < out[j].PID })
@@ -75,11 +85,11 @@ func ReadProcess(procRoot string, pid int) (*Process, error) {
 	if err != nil {
 		return nil, err
 	}
-	comm, ppid, start, err := parseStat(string(stat))
+	comm, ppid, start, state, err := parseStat(string(stat))
 	if err != nil {
 		return nil, err
 	}
-	p.Comm, p.PPID, p.StartTime = comm, ppid, start
+	p.Comm, p.PPID, p.StartTime, p.State = comm, ppid, start, state
 	p.Cmdline = readCmdline(filepath.Join(base, "cmdline"))
 	p.Exe = readlink(filepath.Join(base, "exe"))
 	p.Root = readlink(filepath.Join(base, "root"))
@@ -94,26 +104,45 @@ func ReadProcess(procRoot string, pid int) (*Process, error) {
 	return p, nil
 }
 
-func parseStat(s string) (comm string, ppid int, startTime uint64, err error) {
+func parseStat(s string) (comm string, ppid int, startTime uint64, state string, err error) {
 	open := strings.IndexByte(s, '(')
 	close := strings.LastIndexByte(s, ')')
 	if open < 0 || close <= open {
-		return "", 0, 0, fmt.Errorf("malformed stat")
+		return "", 0, 0, "", fmt.Errorf("malformed stat")
 	}
 	comm = s[open+1 : close]
 	fields := strings.Fields(s[close+1:])
 	if len(fields) < 20 {
-		return "", 0, 0, fmt.Errorf("malformed stat fields")
+		return "", 0, 0, "", fmt.Errorf("malformed stat fields")
 	}
+	state = fields[0]
 	ppid, err = strconv.Atoi(fields[1])
 	if err != nil {
-		return "", 0, 0, err
+		return "", 0, 0, state, err
 	}
 	startTime, err = strconv.ParseUint(fields[19], 10, 64)
 	if err != nil {
-		return "", 0, 0, err
+		return "", 0, 0, state, err
 	}
-	return comm, ppid, startTime, nil
+	return comm, ppid, startTime, state, nil
+}
+
+// IsZombie reports whether a pid is in the zombie state. It is safe to call for
+// a pid that no longer exists: that returns false and the caller's normal
+// "cannot read" path applies.
+func IsZombie(procRoot string, pid int) bool {
+	if procRoot == "" {
+		procRoot = "/proc"
+	}
+	data, err := os.ReadFile(filepath.Join(procRoot, strconv.Itoa(pid), "stat"))
+	if err != nil {
+		return false
+	}
+	_, _, _, state, err := parseStat(string(data))
+	if err != nil {
+		return false
+	}
+	return state == "Z" || state == "X"
 }
 
 func readCmdline(path string) string {
