@@ -179,6 +179,9 @@ func (s *NPUSmiExtendedSource) Collect(ctx context.Context) ([]Point, []string, 
 				}
 				raw, err := runner(ctx, s.Command, args...)
 				if err != nil {
+					if ctx.Err() != nil {
+						return
+					}
 					local = append(local, fmt.Sprintf("npu-smi -t %s -i %d: %v", subcommand, device, err))
 					continue
 				}

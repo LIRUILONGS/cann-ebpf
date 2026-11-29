@@ -208,6 +208,9 @@
 | 纯指标 run 无法导出 | `cann-ebpf metrics` 对无 spans 的 run 报错 | 只走 `LatestRun`（要求 spans.jsonl） | `BuildAll` + `resolveRun` 支持 metrics-only |
 | 累积直方图重复计数 | 窗口分位偏高 | 多快照求和 | 累积型改为保留最新快照 |
 | msprof 取消误报 | 采样窗口结束时告警 `signal: killed` | 未区分取消与失败 | 仅在非取消时告警；清理用 `context.WithoutCancel` |
+| 报告静默丢弃 msprof | 新采集的逐核指标一条都不显示 | 排序表写的是 `npu_aicore`（DCMI），msprof 是 `npu_ai_core_*`，落最低优先级后被截断 | 补前缀；截断改为**按来源公平分配**，丢弃量逐来源报告 |
+| 驱动指标挤占预算 | driver 7502 条吃掉上限，其他来源被砍 | 每个 (handler,cmd,tid,fd,cgroup) 一条序列 | 报告层折叠 `tid/fd/cgroup/signature`（counter 求和、gauge 取最大）：eligible 9898 → 2781，**零截断** |
+| npu-smi 源取消噪声 | 采样结束报 `context canceled` | 未区分取消 | 取消时直接返回已采数据，不告警 |
 
 ### 11.2 新发现的真实数据异常（未修，已由规则捕获）
 

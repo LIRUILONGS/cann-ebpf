@@ -165,8 +165,13 @@ func LoadMetrics(path string, opts MetricsOptions) (*MetricsData, error) {
 
 	bySeries := map[string]*metricSeriesAgg{}
 	prevHistogram := map[string]*metrics.Histogram{}
+	// Series whose labels were collapsed must have duplicate timestamps merged.
+	collapsed := map[string]bool{}
 	for _, point := range points {
-		key := metrics.SeriesKey(point)
+		key, wasCollapsed := reportSeriesKey(point)
+		if wasCollapsed {
+			collapsed[key] = true
+		}
 		t := float64(point.MonoNS-baseNS) / 1e6
 		if t < 0 {
 			t = 0
@@ -217,6 +222,14 @@ func LoadMetrics(path string, opts MetricsOptions) (*MetricsData, error) {
 				agg.points = append(agg.points, metricPoint{T: t, V: value})
 			}
 		}
+	}
+
+	for key := range collapsed {
+		agg := bySeries[key]
+		if agg == nil {
+			continue
+		}
+		agg.points = coalescePoints(agg.points, agg.point.Kind)
 	}
 
 	sourceSet := map[string]struct{}{}

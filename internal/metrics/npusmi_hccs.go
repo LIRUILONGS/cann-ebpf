@@ -68,6 +68,11 @@ func (s *NPUSmiHCCSSource) Collect(ctx context.Context) ([]Point, []string, erro
 	for _, device := range devices {
 		raw, err := runner(ctx, s.Command, "info", "-t", "hccs", "-i", strconv.Itoa(device), "-c", "0")
 		if err != nil {
+			// A cancelled context means the sampling window closed while this
+			// device was still being queried; that is shutdown, not a fault.
+			if ctx.Err() != nil {
+				return hardwareSamplesToPoints("npu-smi", samples), warnings, nil
+			}
 			warnings = append(warnings, fmt.Sprintf("npu-smi -t hccs -i %d -c 0: %v", device, err))
 			continue
 		}
