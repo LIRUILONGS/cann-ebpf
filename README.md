@@ -1,6 +1,6 @@
 # cann-ebpf
 
-CANN / vLLM-Ascend 的**主机侧只读观测工具**：用 eBPF uprobe 记录 host 侧 CANN 调用和阻塞，用 `sample` 采指标，用 `report` 生成离线 HTML。
+CANN / vLLM-Ascend 的**主机侧只读观测工具**：用 eBPF uprobe 记录主机侧 CANN 调用和阻塞，用 `sample` 采指标，用 `report` 生成离线 HTML。
 
 > 在线演示（GitHub Pages）：<https://liruilongs.github.io/cann-ebpf/> — 用真实 10 分钟 run 数据渲染 68 张指标图表。
 
@@ -27,7 +27,7 @@ CANN / vLLM-Ascend 的**主机侧只读观测工具**：用 eBPF uprobe 记录 h
 
 典型用途：
 
-- 看某个 CANN 调用在 host 侧花了多久、是否卡在锁/调度；
+- 看某个 CANN 调用在主机侧花了多久、是否卡在锁/调度；
 - 看 host 内核在 NPU 驱动、ioctl、DMA、SMMU、网络、调度路径上的 hot path；
 - 看 HBM/AICore/功耗/温度/ECC/PCIe 等硬件状态；
 - 把一次 run 的 span、指标、火焰图合成离线 HTML，事后分析。
@@ -222,7 +222,7 @@ cann-ebpf report-once $PID_ARGS \
 
 每张图都是独立页面（多 HTML 分册，非单文件），下面逐图列出。
 
-### host 侧 uprobe（eBPF 挂在 libascendcl/libruntime 上）
+### 主机侧 uprobe（eBPF 挂在 libascendcl/libruntime 上）
 
 37 个 CANN 函数的 entry/exit 配对。**不含 AI Core 算子执行时间**，不是算子级。
 
@@ -411,7 +411,7 @@ procfs/sysfs 是内核维护好的账本，eBPF 读不了；这里如实标注�
 它适合：
 
 - 看 NPU 驱动 / ioctl / DMA / SMMU / 网络 / 锁 / 调度路径的占比；
-- 判断 host 侧卡在内核哪里；
+- 判断主机侧卡在内核哪里；
 - 和 span、off-CPU 并列看：span 看 CANN 调用耗时，火焰图看内核 hot path。
 
 它不适合：

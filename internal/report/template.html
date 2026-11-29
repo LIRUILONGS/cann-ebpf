@@ -1937,7 +1937,7 @@ const V2_SUBTITLES = {
 const V2_READ = {
   load_latency: '怎么看：每个点是一档并发；横轴并发/QPS，纵轴延迟。knee 是观测到的拐点，不是容量承诺；生产背景高时只能看 partial。',
   off_cpu: '怎么看：横轴时间、纵轴 TID；空档越长=线程越久没上 CPU；futex 段=等锁。partial 表示只覆盖外层 span。',
-  operator_treemap: '怎么看：方块面积=host 耗时占比。没有 device 证据时只能说明 host 侧谁占时间，不能当设备算子级结论。',
+  operator_treemap: '怎么看：方块面积=host 耗时占比。没有 device 证据时只能说明主机侧谁占时间，不能当设备算子级结论。',
   service_topology: '怎么看：节点是进程/服务，边是调用关系。当前只到进程范围，没有 trace_id，不能当端到端拓扑。'
 };
 
@@ -3921,7 +3921,7 @@ function metricCategoryInfo(source) {
   };
   if (lower.includes('proc') || lower.includes('cgroup')) return {
     title: '进程指标矩阵',
-    note: '进程/cgroup 的 CPU、内存、线程、fd 等资源指标；用于解释 host 侧阻塞和调度抖动。'
+    note: '进程/cgroup 的 CPU、内存、线程、fd 等资源指标；用于解释主机侧阻塞和调度抖动。'
   };
   if (lower.includes('system')) return {
     title: '主机指标矩阵',
@@ -4002,7 +4002,7 @@ function metricSubcategoryInfo(source, name) {
   }
   if (lowerSource.includes('proc') || lowerSource.includes('cgroup')) {
     if (metric.includes('cpu_') || metric.includes('sched_') || metric.includes('context_switches') || metric.includes('threads')) {
-      return { key: 'cpu-sched', title: 'CPU / 调度 / 线程', order: 10, note: '进程 CPU 时间、调度延迟、上下文切换和线程数；解释 host 侧调度抖动。' };
+      return { key: 'cpu-sched', title: 'CPU / 调度 / 线程', order: 10, note: '进程 CPU 时间、调度延迟、上下文切换和线程数；解释主机侧调度抖动。' };
     }
     if (metric.includes('rss') || metric.includes('vm_') || metric.includes('page_faults')) {
       return { key: 'memory', title: '内存 / 缺页', order: 20, note: 'RSS、虚拟内存和缺页计数；解释内存压力与分配抖动。' };

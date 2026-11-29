@@ -866,7 +866,7 @@ func buildVerdicts(blocking BlockingSummary, opts Options) []Verdict {
 	case ratio >= opts.OffCPURatioThreshold && futexRatio >= opts.FutexRatioThreshold:
 		return []Verdict{{
 			Verdict:    "host_lock_contention",
-			Reason:     fmt.Sprintf("off-CPU 占比 %.1f%% ≥ %.0f%%，futex 占比 %.1f%% ≥ %.0f%%，阻塞主要来自 host 侧锁/futex 等待。", ratio*100, opts.OffCPURatioThreshold*100, futexRatio*100, opts.FutexRatioThreshold*100),
+			Reason:     fmt.Sprintf("off-CPU 占比 %.1f%% ≥ %.0f%%，futex 占比 %.1f%% ≥ %.0f%%，阻塞主要来自主机侧锁/futex 等待。", ratio*100, opts.OffCPURatioThreshold*100, futexRatio*100, opts.FutexRatioThreshold*100),
 			Confidence: clamp01(0.5 + ratio*0.3 + futexRatio*0.2),
 			Evidence:   blocking.Evidence,
 		}}
