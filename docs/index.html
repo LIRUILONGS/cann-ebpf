@@ -56,9 +56,9 @@
     <div class="hero-grid">
       <div>
         <span class="eyebrow"><span class="dot"></span>eBPF · CANN 9.x · Ascend 910B2</span>
-        <h1 class="hero-title">把 host 侧的 CANN 调用，<br /><span class="g">还原成一张可读的图。</span></h1>
+        <h1 class="hero-title">把主机侧的 CANN 调用，<br /><span class="g">还原成一张可读的图。</span></h1>
         <p class="hero-sub">
-          cann-ebpf 用 uprobe 记录 libascendcl / libruntime 的 host 调用与阻塞，
+          cann-ebpf 用 uprobe 记录 libascendcl / libruntime 的主机侧调用与阻塞，
           用 <span class="inline-code">sample</span> 采 DCMI、HCCS、驱动、进程与主机指标，
           用 <span class="inline-code">report</span> 生成完全离线的 HTML 报告。
           只读、不重启目标进程、不联网。
@@ -108,7 +108,7 @@
   <div class="wrap">
     <div class="sec-head reveal">
       <span class="sec-label">Capabilities</span>
-      <h2 class="sec-title">观测的是 host 侧，不是猜出来的算力</h2>
+      <h2 class="sec-title">观测的是主机侧，不是猜出来的算力</h2>
       <p class="sec-desc">uprobe 挂在用户态 CANN 库上，kprobe 挂在驱动入口，perf_event 采内核栈，DCMI / npu-smi 直读设备固件。每一类指标都标清来源与边界。</p>
     </div>
     <div class="caps">
@@ -187,7 +187,7 @@
 
     <div class="reveal" style="margin-top:16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;color:var(--dim);font-size:12.5px">
       <span class="inline-code">host span ≠ 算子执行时间</span>
-      <span>uprobe 只覆盖 host 侧调用；AI Core 的算子执行时间不在其中，报告里会明确标注。</span>
+      <span>uprobe 只覆盖主机侧调用；AI Core 的算子执行时间不在其中，报告里会明确标注。</span>
     </div>
   </div>
 </section>
