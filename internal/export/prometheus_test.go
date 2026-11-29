@@ -77,10 +77,10 @@ func TestRenderMetricsDropsInvalidName(t *testing.T) {
 func TestRenderMetricsEscapesLabelValues(t *testing.T) {
 	points := []metrics.Point{
 		{Name: "m", Kind: metrics.KindGauge, Value: ptr(1),
-			Labels: map[string]string{"note": `a"b\nc`}},
+			Labels: map[string]string{"op": `a"b\nc`}},
 	}
 	out := RenderMetrics(points)
-	if !strings.Contains(out, `note="a\"b\\nc"`) {
+	if !strings.Contains(out, `op="a\"b\\nc"`) {
 		t.Fatalf("label not escaped:\n%s", out)
 	}
 }
@@ -100,5 +100,25 @@ func TestRenderMetricsKeepsDeviceAndSource(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in:\n%s", want, out)
 		}
+	}
+}
+
+// Regression: a scrape must expose the newest value per series, not the whole
+// history. Emitting every sample turned a 75s run into a 40 MB response.
+func TestRenderMetricsKeepsOnlyLatestPerSeries(t *testing.T) {
+	points := []metrics.Point{
+		{Name: "npu_hbm_used_ratio", Kind: metrics.KindGauge, Value: ptr(0.10), Device: "NPU-0", MonoNS: 1},
+		{Name: "npu_hbm_used_ratio", Kind: metrics.KindGauge, Value: ptr(0.20), Device: "NPU-0", MonoNS: 2},
+		{Name: "npu_hbm_used_ratio", Kind: metrics.KindGauge, Value: ptr(0.30), Device: "NPU-0", MonoNS: 3},
+	}
+	out := RenderMetrics(points)
+	if strings.Count(out, "npu_hbm_used_ratio{") != 1 {
+		t.Fatalf("want one sample per series, got:\n%s", out)
+	}
+	if !strings.Contains(out, "0.3") {
+		t.Fatalf("latest value missing:\n%s", out)
+	}
+	if strings.Contains(out, "}) 0.1") || strings.Contains(out, "}) 0.2") {
+		t.Fatalf("stale values leaked:\n%s", out)
 	}
 }

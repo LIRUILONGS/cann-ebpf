@@ -24,6 +24,16 @@ func RenderMetrics(points []metrics.Point) string {
 	var builder strings.Builder
 	seen := map[string]string{} // metric name -> prometheus type already declared
 
+	// Two reductions, both required for a usable scrape:
+	//   1. collapse history to the newest sample per series (a scrape is a
+	//      point-in-time snapshot, not a replay);
+	//   2. drop forensic labels (tid/fd/cgroup) and aggregate, because they
+	//      multiply the series count by orders of magnitude.
+	points = boundCardinality(points)
+	if len(points) > maxExportedSeries {
+		points = points[:maxExportedSeries]
+	}
+
 	// Deterministic order keeps diffs and scrapes stable.
 	sorted := append([]metrics.Point(nil), points...)
 	sort.SliceStable(sorted, func(i, j int) bool {
@@ -249,4 +259,26 @@ func pointLabels(point metrics.Point) map[string]string {
 		}
 	}
 	return labels
+}
+
+// latestPerSeries collapses the history to one point per series, keeping the
+// greatest MonoNS. Ties keep the later input, which matches file order.
+func latestPerSeries(points []metrics.Point) []metrics.Point {
+	type entry struct {
+		point  metrics.Point
+		latest int64
+	}
+	seen := make(map[string]entry, len(points))
+	for _, point := range points {
+		key := point.Name + "\x00" + point.Device + "\x00" + point.Source + "\x00" + labelString(pointLabels(point))
+		existing, ok := seen[key]
+		if !ok || point.MonoNS >= existing.latest {
+			seen[key] = entry{point: point, latest: point.MonoNS}
+		}
+	}
+	out := make([]metrics.Point, 0, len(seen))
+	for _, item := range seen {
+		out = append(out, item.point)
+	}
+	return out
 }
