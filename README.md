@@ -620,11 +620,28 @@ cann-ebpf analytics --input met --verdicts --window 20s
    `handle_churn` 判定实测 510 次/秒，新建 stream 864 次/89s。
 5. **host 提交线程打满**：`orinfer-gpu` 线程曾 99.9% CPU，其余时间多在 futex 等待。
 
+### 补充证据：MTP、KV offload 与拷贝粒度
+
+第一轮结论出来后，又从服务自身日志和一次高保真拷贝采样里拿到了更硬的数字，
+其中两条**推翻了初步猜测**（这也是把结论写下来的意义）：
+
+| 观察 | 数据 | 结论 |
+|---|---|---|
+| MTP 投机解码 | 草稿接受率 **71.5%**（每轮提出 4.5、接受 3.2），draft 17,083s vs verification 114,836s | 投机解码**工作正常**，不是空转；验证阶段占 87% 属于预期 |
+| KV host offload | `host_resident_bytes ≈ 274 GB`、`host_entries ≈ 2,754–3,298` | 256 GB 的 `--kv-offload-mib` **确实在用**，但 d2h 只有 8.35 GB/60s，不是主要瓶颈 |
+| 拷贝粒度 | 60s 内 343,312 次 memcpy、共 23.7 GB（0.40 GB/s），**单次中位仅 1.8 KB**（p90 64 KB） | 拷贝是**细碎且延迟受限**的，不是带宽受限 |
+| 请求形态 | prompt 中位 16,448、p90 149,920 tokens；completion 中位 344；TTFT 中位 1.99s | 长上下文 + 长生成，prefill 占比高，解释了"零 token 窗口" |
+
+于是根因更精确了：**不是算力不够，也不是带宽不够，而是每 token 的操作数过多、单次操作过小**。
+
 ### 结论
 
-**瓶颈不是算力、不是显存带宽、不是排队，而是"提交路径"**：引擎把每步计算切成
-数万个极小的 kernel（约 58 个/token），AICore 的时间被派发、事件记录与跨卡集合通信
-的间隙切碎，所以三个利用率都低，而 HBM 的 91% 只是 KV cache 的容量水位。
+**瓶颈在提交与调度粒度，不在算力、显存带宽或排队。**
+
+每生成 1 个 token 需要约 58 次 kernel launch、6.2 次 AllGather、7 次左右 memcpy，
+而单次拷贝中位只有 1.8 KB。设备被海量微小任务填满，时间耗在派发、事件记录与
+集合通信的间隙上，因此 AICore/AIVector/HBM 带宽三个利用率同时偏低；HBM 的 91%
+只是 KV cache 的容量水位（其中约 274 GB 已卸载到主机内存）。
 
 ### 定位过程中修掉的三个工具盲区
 
@@ -651,13 +668,20 @@ cann-ebpf analytics --input met --verdicts --window 20s
 
 ### 待验证的优化（需要重启服务，尚未执行）
 
+已用数据排除的：MTP 接受率（71.5%，正常）、KV offload 带宽（8.35 GB/60s，非瓶颈）、
+硬件错误（8 卡 ECC/PCIe/HCCS 全 0）。
+
+仍待验证的：
+
 | 假设 | 调整 | 预期观察 |
 |---|---|---|
-| MTP 草稿空转 | `--mtp-drafts auto` + `--max-speculative-tokens 0` 改为非 0 或显式关闭 | launch/token 下降、tok/s 上升 |
-| 图未复用 | 确认 `--graph full` 的图命中率，检查是否每步重建 | `destroyEvent` 与 `CreateStream` 速率下降 |
-| 通信过密 | 增大 batch 或合并 AllGather | `HcclAllGather` 次数/token 下降 |
+| 图未复用导致逐 kernel 下发 | 确认 `--graph full` 的图命中率；若每步重建，则图执行退化为逐算子发射 | launch/token 下降、`destroyEvent` 速率下降 |
+| 批处理过小 | 提高并发 batch（`--max-active-requests` 已有 64，实际 30 左右） | launch/token 下降、tok/s 上升 |
+| 集合通信过密 | 合并 AllGather 或增大 batch | `HcclAllGather` 次数/token 下降 |
 
 验证方式：同一套 90 秒观测 + `probe_stats.json` + token 计数做 A/B，不需要新工具。
+每次只改一个变量，跑完立即回滚并确认恢复到基线。
+
 
 ## 安全与权限
 
