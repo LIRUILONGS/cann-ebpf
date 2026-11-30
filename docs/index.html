@@ -36,6 +36,7 @@
       <a href="#metrics">更多指标</a>
       <a href="#sources">数据从哪来</a>
       <a href="#start">快速开始</a>
+      <a href="report.html">观测报告</a>
     </div>
     <div class="nav-right">
       <a class="btn btn-ghost" href="https://github.com/LIRUILONGS/cann-ebpf" target="_blank" rel="noopener">
@@ -68,6 +69,7 @@
             <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8h9M8.5 4l4 4-4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </a>
           <a class="btn btn-ghost" href="https://github.com/LIRUILONGS/cann-ebpf" target="_blank" rel="noopener">查看源码</a>
+          <a class="btn btn-ghost" href="report.html">完整观测报告</a>
         </div>
         <div class="hero-note">
           <span><i></i>root / CAP_BPF 即可</span>
@@ -188,6 +190,11 @@
     <div class="reveal" style="margin-top:16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;color:var(--dim);font-size:12.5px">
       <span class="inline-code">host span ≠ 算子执行时间</span>
       <span>uprobe 只覆盖主机侧调用；AI Core 的算子执行时间不在其中，报告里会明确标注。</span>
+    </div>
+    <div class="reveal" style="margin-top:22px">
+      <a class="btn btn-primary" href="report.html">打开完整观测报告 · 68 张图 + 指标说明
+        <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8h9M8.5 4l4 4-4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </a>
     </div>
   </div>
 </section>
@@ -339,6 +346,7 @@ go build -trimpath -o dist/cann-ebpf-linux-arm64 ./cmd/cann-ebpf
           <h5>文档</h5>
           <a href="https://github.com/LIRUILONGS/cann-ebpf/blob/main/docs/USAGE.md">USAGE.md</a>
           <a href="https://github.com/LIRUILONGS/cann-ebpf/blob/main/docs/METRICS-CATALOG.md">指标目录</a>
+          <a href="report.html">观测报告</a>
           <a href="https://github.com/LIRUILONGS/cann-ebpf/blob/main/docs/STACKS-FLAMEGRAPH.md">火焰图</a>
           <a href="https://github.com/LIRUILONGS/cann-ebpf/blob/main/docs/DIAGNOSE.md">诊断</a>
         </div>
