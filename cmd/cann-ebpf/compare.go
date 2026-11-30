@@ -86,9 +86,46 @@ func cmdCompare(args []string) int {
 				direction = "下降(变差)"
 			}
 		}
-		fmt.Fprintf(out, "%s\t%.2f %s\t%.2f %s\t%.2fx\t%s\n",
-			row.Metric, row.Baseline, row.Unit, row.Candidate, row.Unit, row.Ratio, direction)
+		fmt.Fprintf(out, "%s\t%s %s\t%s %s\t%sx\t%s\n",
+			row.Metric, formatValue(row.Baseline), row.Unit, formatValue(row.Candidate), row.Unit, formatRatio(row.Ratio), direction)
 	}
 	_ = out.Flush()
+
+	// Per-token ratios divide by the token rate, so two runs at different load
+	// are not comparable on those rows even though the rates themselves are.
+	if base.HasTokens && cand.HasTokens && base.TokensPerSecond > 0 {
+		loadRatio := cand.TokensPerSecond / base.TokensPerSecond
+		if loadRatio < 0.8 || loadRatio > 1.25 {
+			fmt.Fprintf(os.Stderr,
+				"注意：两次 run 的 token 速率相差 %.2fx（%.1f vs %.1f tok/s），"+
+					"属于不同负载；per-token 行只反映“单位产出要多少次操作”，不能直接当作配置优劣。\n",
+				loadRatio, base.TokensPerSecond, cand.TokensPerSecond)
+		}
+	}
 	return 0
+}
+
+// formatValue keeps small rates readable instead of rounding 0.017 to 0.00.
+func formatValue(v float64) string {
+	switch {
+	case v == 0:
+		return "0"
+	case v < 0.1:
+		return fmt.Sprintf("%.4f", v)
+	case v < 10:
+		return fmt.Sprintf("%.3f", v)
+	default:
+		return fmt.Sprintf("%.2f", v)
+	}
+}
+
+func formatRatio(v float64) string {
+	switch {
+	case v == 0:
+		return "-"
+	case v < 0.01:
+		return "<0.01"
+	default:
+		return fmt.Sprintf("%.2f", v)
+	}
 }

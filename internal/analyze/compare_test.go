@@ -104,3 +104,35 @@ func TestCompareMarksDirectionOfChange(t *testing.T) {
 		}
 	}
 }
+
+// 58 launches per token reads better than 0.017 tokens per launch; both describe
+// the same ratio.
+func TestCompareReportsLaunchesPerToken(t *testing.T) {
+	base := Snapshot{DurationS: 60, LaunchPerSecond: 21000, TokensPerSecond: 400, TokensPerLaunch: 400.0 / 21000.0, HasTokens: true}
+	cand := Snapshot{DurationS: 60, LaunchPerSecond: 9000, TokensPerSecond: 400, TokensPerLaunch: 400.0 / 9000.0, HasTokens: true}
+	var found bool
+	for _, row := range Compare(base, cand) {
+		if row.Metric != "launches per token" {
+			continue
+		}
+		found = true
+		if row.Baseline < 50 || row.Baseline > 55 {
+			t.Fatalf("baseline launches/token = %v, want ~52.5", row.Baseline)
+		}
+		if !row.LowerIsBetter {
+			t.Fatal("fewer launches per token is the improvement")
+		}
+		if row.Ratio >= 1 {
+			t.Fatalf("candidate should look better, ratio=%v", row.Ratio)
+		}
+	}
+	if !found {
+		t.Fatal("launches per token row missing")
+	}
+}
+
+func TestPerTokenHandlesMissingTokens(t *testing.T) {
+	if got := perToken(Snapshot{}); got != 0 {
+		t.Fatalf("perToken without tokens = %v, want 0", got)
+	}
+}

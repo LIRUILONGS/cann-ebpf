@@ -631,6 +631,7 @@ cann-ebpf analytics --input met --verdicts --window 20s
 | KV host offload | `host_resident_bytes ≈ 274 GB`、`host_entries ≈ 2,754–3,298` | 256 GB 的 `--kv-offload-mib` **确实在用**，但 d2h 只有 8.35 GB/60s，不是主要瓶颈 |
 | 拷贝粒度 | 60s 内 343,312 次 memcpy、共 23.7 GB（0.40 GB/s），**单次中位仅 1.8 KB**（p90 64 KB） | 拷贝是**细碎且延迟受限**的，不是带宽受限 |
 | 请求形态 | prompt 中位 16,448、p90 149,920 tokens；completion 中位 344；TTFT 中位 1.99s | 长上下文 + 长生成，prefill 占比高，解释了"零 token 窗口" |
+| 执行缓存 | `/opt/orinfer-cache` 共 325 MB、1,005 个文件，最新写入是 **11-18/19**，本次运行期间零写入 | 排除"每步重新编译图"；缓存是构建产物，不是运行时对象 |
 
 于是根因更精确了：**不是算力不够，也不是带宽不够，而是每 token 的操作数过多、单次操作过小**。
 
@@ -687,9 +688,13 @@ cann-ebpf compare --baseline /tmp/ab-baseline-run --candidate /tmp/ab-mtp-cap8-r
   --baseline-metrics /tmp/ab-baseline-met --candidate-metrics /tmp/ab-mtp-cap8-met
 ```
 
-输出 `launch/s`、`collective/s`、`memcpy/s`、`handle churn/s`、`tokens/s`、`tokens per launch`
+输出 `launch/s`、`collective/s`、`memcpy/s`、`handle churn/s`、`tokens/s`、`launches per token`
 的基线与候选倍率。之所以按速率而不是计数比较：两次 run 的时长几乎不会相同，
 直接比 entries 会把"跑得久"误读成"做得更多"。
+
+还有一层陷阱：`launches per token` 是除以 token 速率的派生量，两次 run 负载不同时不可直接比。
+实测同一配置下 60 vs 154 tok/s 的两个窗口，该值从 456 变到 80 —— 差异来自负载而不是效率。
+所以 `compare` 在两边 token 速率相差超过 0.8–1.25 倍时会打印提醒，避免把负载差异当成配置优劣。
 
 单变量改配置并重启的剧本在 `scripts/ab-orinfer.sh`，它带三道闸（`--yes`、
 `AB_AUTHORIZED=1`、交互确认），未授权时直接拒绝执行；执行完会自动恢复

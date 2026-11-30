@@ -242,7 +242,9 @@ func Compare(baseline, candidate Snapshot) []Row {
 	if baseline.HasTokens && candidate.HasTokens {
 		rows = append(rows,
 			row("tokens/s", baseline.TokensPerSecond, candidate.TokensPerSecond, "tok/s", false),
-			row("tokens per launch", baseline.TokensPerLaunch, candidate.TokensPerLaunch, "tok", false),
+			// Launches per token is the readable form of the same ratio: 58 is
+			// immediately interpretable where 0.017 is not.
+			row("launches per token", perToken(baseline), perToken(candidate), "launch/tok", true),
 		)
 	}
 	return rows
@@ -256,4 +258,12 @@ type Row struct {
 	Unit          string  `json:"unit"`
 	Ratio         float64 `json:"ratio"`
 	LowerIsBetter bool    `json:"lower_is_better"`
+}
+
+// perToken inverts tokens-per-launch, returning 0 when unknown.
+func perToken(s Snapshot) float64 {
+	if s.TokensPerLaunch <= 0 {
+		return 0
+	}
+	return 1 / s.TokensPerLaunch
 }
