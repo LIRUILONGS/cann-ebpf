@@ -345,7 +345,7 @@ func TestRenderFlamegraphPanelEscapesPayload(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(out)
-	if !strings.Contains(text, "flamegraph") || !strings.Contains(text, `id="flamegraphPanel"`) || !strings.Contains(text, "const FLAMEGRAPH") {
+	if !strings.Contains(text, "flamegraph") || !strings.Contains(text, "const DATA = ") || !strings.Contains(text, "function fgClass(") {
 		t.Fatal("rendered report does not include the flamegraph panel")
 	}
 	for _, raw := range []string{
@@ -395,7 +395,7 @@ func TestBuildStacksOnlyReportAndRender(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(out)
-	if !strings.Contains(text, `id="flamegraphPanel"`) || !strings.Contains(text, "const FLAMEGRAPH") {
+	if !strings.Contains(text, "const DATA = ") || !strings.Contains(text, "function flame(") {
 		t.Fatal("stacks-only report did not include flamegraph panel")
 	}
 }
