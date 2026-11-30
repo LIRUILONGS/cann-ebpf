@@ -1,4 +1,4 @@
-# cann-ebpf
+﻿# cann-ebpf
 
 CANN / vLLM-Ascend 的**主机侧只读观测工具**：用 eBPF uprobe 记录主机侧 CANN 调用和阻塞，用 `sample` 采指标，用 `report` 生成离线 HTML。
 
@@ -570,6 +570,94 @@ PROM_INCLUDE='^(vllm:|orinfer_)' sh scripts/run_sweep.sh \
 - `--stacks DIR`：把已有 `stacks.folded` 的火焰图带进压测报告
 - `PROM_INCLUDE`：metrics 指标名前缀，默认 `^(vllm:|orinfer_)`
 - 生产背景负载高时，`load_latency` 会标 `partial`，不能计算容量 knee
+
+## 案例：8 卡推理服务"显存满、算力空转"的定位
+
+一次真实生产排查（8×910B2 / CANN 9.2.0 / DeepSeek-V4.1 W4A8），症状与最终结论如下。
+全程只读采集，未重启服务。
+
+### 现象
+
+| 观测项 | 数值 | 直觉判断 |
+|---|---|---|
+| HBM 占用 | 91–92% | "显存满了" |
+| AICore 利用率 | 0–27%（8 卡不均） | "算力没用满" |
+| AIVector 利用率 | 0–59% | 同上 |
+| HBM 带宽 | 1% | "数据也没在搬" |
+| `requests_running` | 恒定 30–32 | "请求在跑" |
+| `requests_waiting` | 0–2 | "也不是排队卡的" |
+
+三者互相矛盾：有请求在跑，却既不算也不搬数据。
+
+### 观测方法
+
+```
+cann-ebpf attach --pid <pid> --profile orinfer --duration 90s --output run
+cann-ebpf sample --prometheus orinfer=http://127.0.0.1:8000/metrics --interval 5s --duration 310s --out met
+cann-ebpf diagnose --input run --json
+cann-ebpf analytics --input met --verdicts --window 20s
+```
+
+### 证据链
+
+1. **310 秒逐窗口分类**：31 个 10 秒窗口中，**17 个（55%）`prompt_tokens` 和
+   `generated_tokens` 双双为 0**，而 `requests_running` 始终是 30 左右。真正的活动窗口
+   是 prefill 主导（prompt 5k–244k tokens/10s，generated 只有 55–7,751）。
+2. **设备侧零错误**：8 卡 ECC、PCIe retry/error、HCCS retry/error 全为 0，排除硬件。
+3. **真实提交量（`probe_stats.json`，不受采样影响）**，90 秒窗口：
+
+   | 函数 | entries |
+   |---|---:|
+   | `aclrtLaunchKernelWithHostArgs` | 2,149,771 |
+   | `rtsLaunchKernelWithHostArgs` | 2,132,811 |
+   | `aclrtRecordEvent` | 619,908 |
+   | `aclrtMemcpyAsync` | 339,189 |
+   | `HcclAllGather` | 229,517 |
+   | `aclmdlRIExecuteAsync` | 14,959 |
+
+   同时段 `generated_tokens` +36,742 → **每生成 1 个 token ≈ 58 次 kernel launch、6.2 次 AllGather**。
+4. **执行资源反复重建**：`aclrtDestroyEvent` 成块爆发（2,656 / 5,312 / 7,968 次一组），
+   `handle_churn` 判定实测 510 次/秒，新建 stream 864 次/89s。
+5. **host 提交线程打满**：`orinfer-gpu` 线程曾 99.9% CPU，其余时间多在 futex 等待。
+
+### 结论
+
+**瓶颈不是算力、不是显存带宽、不是排队，而是"提交路径"**：引擎把每步计算切成
+数万个极小的 kernel（约 58 个/token），AICore 的时间被派发、事件记录与跨卡集合通信
+的间隙切碎，所以三个利用率都低，而 HBM 的 91% 只是 KV cache 的容量水位。
+
+### 定位过程中修掉的三个工具盲区
+
+这类结论起初是**看不见**的，因为采集侧有三层静默缺口：
+
+| 盲区 | 表现 | 修复 |
+|---|---|---|
+| 库匹配漏了 `libacl_rt.so` | CANN 9.2 把 `aclrt*` 实现放这个库，`libascendcl.so` 只是同名再导出；探针挂在从不被调用的副本上 | `libraryMarkers` 与 `library_globs` 补上 |
+| 同一符号只挂第一个导出库 | 命中与否取决于排序，失败还是静默的 | 所有导出库都挂，并打印重名警告 |
+| profile 的 `symbol_overrides` 是白名单 | 只加 `supportedFunctions` 不加白名单 = 完全不挂 | 补 `aclrtLaunchKernelWithHostArgs`、`rtsLaunchKernelWithHostArgs`、`aclmdlRIExecuteAsync`、`rtModelExecute` |
+
+还发现采样本身会掩盖规模：`submit` 探针是 `sample_rate 64` + `min_duration_us 500`，
+**215 万次调用只留下 2 条 span**。因此每次 run 额外输出 `probe_stats.json`，记录每个
+函数的真实 `entries / emitted / filtered`，让"没看到"和"没发生"能够区分。
+
+### 现在能自动报出的结论
+
+```
+[launch_storm] conf=0.75 提交路径 21187 次/秒（aclrtLaunchKernelWithHostArgs 共 1882751 次 / 89s），
+              而采样后仅保留 3 条 span：设备被海量小任务填满，单次任务的有效计算很小，
+              算力利用率因此上不去
+[handle_churn] conf=0.60 执行资源创建/销毁 510 次/秒（45360 次 / 89s，其中新建 stream 864 次）
+```
+
+### 待验证的优化（需要重启服务，尚未执行）
+
+| 假设 | 调整 | 预期观察 |
+|---|---|---|
+| MTP 草稿空转 | `--mtp-drafts auto` + `--max-speculative-tokens 0` 改为非 0 或显式关闭 | launch/token 下降、tok/s 上升 |
+| 图未复用 | 确认 `--graph full` 的图命中率，检查是否每步重建 | `destroyEvent` 与 `CreateStream` 速率下降 |
+| 通信过密 | 增大 batch 或合并 AllGather | `HcclAllGather` 次数/token 下降 |
+
+验证方式：同一套 90 秒观测 + `probe_stats.json` + token 计数做 A/B，不需要新工具。
 
 ## 安全与权限
 

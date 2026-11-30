@@ -85,6 +85,10 @@ type Input struct {
 	DeviceSpans    []device.Span
 	DeviceMeta     *device.CollectorMeta
 	PIDMap         *device.PIDMapArtifact
+	// ProbeStats holds per-function counters from probe_stats.json. Present only
+	// for runs collected by a tool version that writes it.
+	ProbeStats     []ProbeStat
+	ProbeStatsPath string
 	Warnings       []string
 }
 
@@ -106,6 +110,7 @@ func Load(path string) (*Input, error) {
 		in.DevicePath = filepath.Join(path, "device.jsonl")
 		in.DeviceMetaPath = filepath.Join(path, "device.jsonl.meta.json")
 		in.PIDMapPath = filepath.Join(path, "pidmap.json")
+		in.ProbeStatsPath = filepath.Join(path, "probe_stats.json")
 	} else {
 		in.JSONLPath = path
 		in.ManifestPath = filepath.Join(filepath.Dir(path), "manifest.json")
@@ -171,6 +176,10 @@ func Load(path string) (*Input, error) {
 	} else if !os.IsNotExist(pErr) {
 		in.Warnings = append(in.Warnings, fmt.Sprintf("pidmap.json 读取失败：%v", pErr))
 	}
+	if rows, ok := loadProbeStats(in.Path); ok {
+		in.ProbeStats = rows
+	}
+
 	return in, nil
 }
 
@@ -431,6 +440,7 @@ func Build(in *Input, opts Options) (Report, error) {
 	// Workload-shape rules are additive: they describe what the traffic did,
 	// not whether blocking was measured.
 	report.Verdicts = append(report.Verdicts, buildWorkloadVerdicts(matched, report.Window.DurationNS)...)
+	report.Verdicts = append(report.Verdicts, buildProbeStatsVerdicts(in.ProbeStats, report.Window.DurationNS)...)
 	if verdict, ok := hbmPressureVerdict(report.Hardware, matched, opts); ok {
 		report.Verdicts = append(report.Verdicts, verdict)
 	}
