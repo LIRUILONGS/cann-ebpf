@@ -740,7 +740,12 @@ msprof 采样窗口对齐 token 吞吐：
               而采样后仅保留 3 条 span：设备被海量小任务填满，单次任务的有效计算很小，
               算力利用率因此上不去
 [handle_churn] conf=0.60 执行资源创建/销毁 510 次/秒（45360 次 / 89s，其中新建 stream 864 次）
+[device_pipes_underutilized] conf=0.50 最忙的 pipe 也只有 64%（cube mte2）：没有任何 pipe 接近饱和，
+              设备在 kernel 间隙空转
 ```
+
+`device_pipes_underutilized` 会同时给出三条反证（采样低估、小 batch、需要 op 级时间线），
+避免把"最忙的 pipe"误读成"瓶颈 pipe"。
 
 ### 待验证的优化（需要重启服务，尚未执行）
 

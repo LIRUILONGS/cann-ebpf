@@ -172,6 +172,7 @@ func EvaluateCounters(rows []Row) []Verdict {
 func Evaluate(rows []Row) []Verdict {
 	verdicts := append(EvaluateHCCS(rows), EvaluateCounters(rows)...)
 	verdicts = append(verdicts, EvaluateStall(rows)...)
+	verdicts = append(verdicts, EvaluateDeviceUtilization(rows)...)
 	rank := map[string]int{SeverityCritical: 0, SeverityWarning: 1, SeverityInfo: 2}
 	sort.SliceStable(verdicts, func(i, j int) bool {
 		if rank[verdicts[i].Severity] != rank[verdicts[j].Severity] {
