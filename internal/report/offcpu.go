@@ -138,6 +138,15 @@ func BuildOffCPU(spans []runlog.Span, opts OffCPUOptions) OffCPUData {
 	return buildOffCPUAggregate(spans, opts)
 }
 
+// sumOffCPURows totals blocking time across every row before the MaxRows cap.
+func sumOffCPURows(rows []OffCPURow) (offCPUMS, futexMS float64) {
+	for _, row := range rows {
+		offCPUMS += row.OffCPUMS
+		futexMS += row.FutexMS
+	}
+	return offCPUMS, futexMS
+}
+
 func buildOffCPUAggregate(spans []runlog.Span, opts OffCPUOptions) OffCPUData {
 	out := OffCPUData{
 		Status: ViewStatus{Available: false},
@@ -207,6 +216,7 @@ func buildOffCPUAggregate(spans []runlog.Span, opts OffCPUOptions) OffCPUData {
 
 	sortOffCPURows(rows)
 	out.TotalRows = len(rows)
+	out.TotalOffCPUMS, out.TotalFutexMS = sumOffCPURows(rows)
 	if opts.MaxRows > 0 && len(rows) > opts.MaxRows {
 		rows = rows[:opts.MaxRows]
 		out.Truncated = true
@@ -347,6 +357,7 @@ func buildOffCPUExact(spans []runlog.Span, opts OffCPUOptions) OffCPUData {
 
 	sortOffCPURows(rows)
 	out.TotalRows = len(rows)
+	out.TotalOffCPUMS, out.TotalFutexMS = sumOffCPURows(rows)
 	if opts.MaxRows > 0 && len(rows) > opts.MaxRows {
 		rows = rows[:opts.MaxRows]
 		out.Truncated = true

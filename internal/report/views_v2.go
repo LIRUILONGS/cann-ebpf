@@ -116,6 +116,11 @@ type OffCPUData struct {
 	Rows      []OffCPURow `json:"rows"`
 	TotalRows int         `json:"total_rows,omitempty"`
 	Truncated bool        `json:"truncated,omitempty"`
+	// TotalOffCPUMS and TotalFutexMS are summed over every row before the
+	// MaxRows cap, so a truncated view still reports the real off-CPU total
+	// instead of the sum of the surviving sample.
+	TotalOffCPUMS float64 `json:"total_offcpu_ms,omitempty"`
+	TotalFutexMS  float64 `json:"total_futex_ms,omitempty"`
 }
 
 type TreemapNode struct {

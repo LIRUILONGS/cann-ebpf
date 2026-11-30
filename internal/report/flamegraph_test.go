@@ -395,7 +395,7 @@ func TestBuildStacksOnlyReportAndRender(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(out)
-	if !strings.Contains(text, "const DATA = ") || !strings.Contains(text, "function flame(") {
+	if !strings.Contains(text, "const DATA = ") || !strings.Contains(text, "function drawFlame(") {
 		t.Fatal("stacks-only report did not include flamegraph panel")
 	}
 }

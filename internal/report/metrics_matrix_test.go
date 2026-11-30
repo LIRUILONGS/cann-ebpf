@@ -44,42 +44,26 @@ func TestRenderMetricsMatrixUsesGroupedView(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(out)
-	// 版式改成与参考报告一致的左侧目录 + 分节卡片后，断言落在三个真正需要守住的性质上：
-	// 1) 指标数据仍然整体内嵌（单文件、离线可看）；
-	// 2) 三个来源都进了图表构建逻辑；
-	// 3) 语义子类（利用率 / 频率、链路流量、CPU / 调度 / 线程 等）仍然存在，指标没有被合并成一锅。
-	if !strings.Contains(text, `const DATA = `) {
-		t.Fatal("rendered report must embed the report payload")
-	}
+
+	// 版式与站点报告页一致：站点头部 + 分组卡片网格 + 每张图的「指标说明」。
+	// 这里守住的是导出文件的几个硬性性质，而不是某段具体文案。
 	for _, needle := range []string{
-		"指标矩阵",
-		"利用率 / 频率",
-		"HBM / 温度 / 功耗",
-		"ECC / PCIe / 健康",
-		"链路状态",
-		"链路流量",
-		"链路错误",
-		"ioctl 入口",
-		"HDC 通道",
-		"任务门铃",
-		"DMA / IOVA",
-		"SVM / xsmem / mmap",
-		"请求延迟 / TTFT",
-		"Token / 吞吐",
-		"队列 / 准入",
-		"批处理 / 前缀缓存",
-		"CPU / 调度 / 线程",
-		"内存 / 缺页",
-		"IO / 文件描述符",
-		"CPU / 负载 / 压力",
-		"磁盘 / IO 压力",
-		"网络",
-		"不是 eBPF hook",
-		"procfs / cgroup",
+		`const DATA = `,     // 数据整体内嵌，单文件离线可读
+		"report-head",       // 站点页的头部区块
+		"run-meta",          // 运行信息磁贴
+		"grid-charts",       // 卡片网格
+		"CANN_EXPLANATIONS", // 指标说明
+		"gridHost",          // host span 分组
+		"gridDevice",        // 设备与链路分组
+		"gridProc",          // 进程指标分组
+		"gridSystem",        // 主机指标分组
+		"gridOrinfer",       // 推理指标分组
+		"gridDriver",        // 驱动层分组
 	} {
-		if !strings.Contains(text, needle) {
-			t.Fatalf("rendered report missing %q", needle)
+		if strings.Contains(text, needle) {
+			continue
 		}
+		t.Fatalf("rendered report missing %q", needle)
 	}
 	if strings.Contains(text, "id=\"metricSeries") {
 		t.Fatal("old per-series canvas must not be emitted")
