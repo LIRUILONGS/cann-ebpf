@@ -790,6 +790,9 @@ msprof 采样窗口对齐 token 吞吐：
 | 批处理过小 | 提高并发 batch（`--max-active-requests` 已有 64，实际 30 左右） | launch/token 下降、tok/s 上升 |
 | 集合通信过密 | 合并 AllGather 或增大 batch | `HcclAllGather` 次数/token 下降 |
 
+验证需要重启服务，具体步骤、前置检查与回滚见
+[`docs/RUNBOOK-orinfer-profiling.md`](docs/RUNBOOK-orinfer-profiling.md)（含 msprof op 级 profiling 方案）。
+
 验证方式已经工具化，不需要手写对比脚本：
 
 ```bash
