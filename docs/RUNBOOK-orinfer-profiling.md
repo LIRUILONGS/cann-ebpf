@@ -1,4 +1,4 @@
-# Runbook：Orinfer 性能验证（**需要授权，会重启服务**）
+﻿# Runbook：Orinfer 性能验证（**需要授权，会重启服务**）
 
 本文件描述 <TARGET_HOST> 上 `orinfer-v41` 的三种验证方案。**任何一步执行前必须获得用户明确授权**；
 脚本 `scripts/ab-orinfer.sh` 带三重护栏，未授权时直接 `exit 3`，不会产生副作用。
@@ -122,8 +122,20 @@ docker exec -d <WORKLOAD_CONTAINER> /workspace/run/start-orinfer.sh
 分析命令：
 
 ```bash
-cann-ebpf diagnose  --input /tmp/ab-<label>-run --json          # 含 launch_storm / handle_churn / device_pipes_underutilized
+cann-ebpf diagnose  --input /tmp/ab-<label>-run --json          # 含 launch_storm / handle_churn
 cann-ebpf analytics --input /tmp/ab-<label>-met --verdicts --window 20s
 cann-ebpf compare   --baseline /tmp/ab-baseline-run --candidate /tmp/ab-<label>-run \
                     --baseline-metrics /tmp/ab-baseline-met --candidate-metrics /tmp/ab-<label>-met
 ```
+
+## 6. 工具自检（只读，随时可跑）
+
+正式实验前后各跑一次，确认采集链路没有退化：
+
+```bash
+BIN=/tmp/cann-ebpf PROFILE_DIR=/tmp/profiles scripts/smoke-orinfer.sh
+```
+
+七项检查：产物完整性、新发射探针是否命中、memcpy 的 size/kind 字段、
+`diagnose` 判定、`analytics --verdicts` 的 observation 文档、`compare` 输出。
+全部通过才继续，任何一项 FAIL 都不要开始实验。
