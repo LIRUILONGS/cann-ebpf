@@ -1,28 +1,246 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>__TITLE__</title>
 <style>
+/* ============================================================
+   cann-ebpf · 自包含观测报告（导出 HTML）
+   配色与版式对齐 docs/report.html / docs/index.html（GitHub Pages 站点）：
+   深色底 + 紫→青渐变主色 + 玻璃面板 + 等宽标签。
+   本文件不依赖任何外部资源，可直接离线打开 / 归档 / 打印。
+   ============================================================ */
 :root {
-  --bg: #080d19;
-  --panel: #101a2e;
-  --panel-2: #0c1527;
-  --line: #243653;
-  --text: #e8eefb;
-  --muted: #8fa6c4;
-  --dim: #5f7696;
-  --accent: #4cc9f0;
-  --red: #ff6b6b;
-  --orange: #ffb703;
-  --green: #2ec4b6;
-  --purple: #b388ff;
-  --blue: #4895ef;
+  --bg: #05060b;
+  --bg-2: #080a12;
+  --panel: rgba(255, 255, 255, 0.035);
+  --panel-2: rgba(255, 255, 255, 0.055);
+  --panel-solid: #0b0d16;
+  --card: linear-gradient(180deg, rgba(15,17,27,.78), rgba(8,9,15,.82));
+  --line: rgba(255, 255, 255, 0.09);
+  --line-2: rgba(255, 255, 255, 0.16);
+  --text: #eef1f8;
+  --muted: #99a2b7;
+  --dim: #6a7286;
+  --violet: #8b7cff;
+  --cyan: #2ad4f0;
+  --green: #43e0a0;
+  --amber: #ffc760;
+  --rose: #ff7a9c;
+  --blue: #62a8ff;
+  --grad: linear-gradient(120deg, #8b7cff 0%, #2ad4f0 100%);
+  --grad-soft: linear-gradient(120deg, rgba(139,124,255,.16), rgba(42,212,240,.12));
+  --radius: 20px;
+  --radius-sm: 13px;
+  --maxw: 1400px;
+  --mono: "SFMono-Regular", ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  --sans: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  /* 兼容旧样式变量名 */
+  --accent: var(--cyan);
+  --red: var(--rose);
+  --orange: var(--amber);
+  --purple: var(--violet);
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); }
-body { font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", Arial, sans-serif; }
+figure { margin: 0; }
+html { scroll-behavior: smooth; scroll-padding-top: 90px; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 13.5px/1.6 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow-x: hidden;
+}
+::selection { background: rgba(139,124,255,.35); color: #fff; }
+a { color: inherit; text-decoration: none; }
+button, input, select { font-family: inherit; }
+
+/* ---------- 氛围背景（与站点一致的紫/青径向光 + 网格） ---------- */
+.bg-fx { position: fixed; inset: 0; z-index: -2; overflow: hidden; pointer-events: none; }
+.bg-fx::before {
+  content: ""; position: absolute; inset: 0;
+  background:
+    radial-gradient(720px 460px at 78% -6%, rgba(139,124,255,.30), transparent 62%),
+    radial-gradient(760px 480px at 8% 12%, rgba(42,212,240,.14), transparent 60%),
+    radial-gradient(900px 700px at 50% 108%, rgba(67,224,160,.10), transparent 62%),
+    linear-gradient(180deg, #05060b 0%, #07080f 40%, #05060b 100%);
+}
+.bg-fx::after {
+  content: ""; position: absolute; inset: 0; opacity: .5;
+  background-image:
+    linear-gradient(rgba(255,255,255,.028) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.028) 1px, transparent 1px);
+  background-size: 64px 64px;
+  -webkit-mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 30%, transparent 78%);
+  mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 30%, transparent 78%);
+}
+
+/* ---------- 页面骨架 ---------- */
+.page { max-width: var(--maxw); margin: 0 auto; padding: 0 26px 56px; }
+.wrap { width: 100%; max-width: var(--maxw); margin: 0 auto; }
+.mono { font-family: var(--mono); }
+
+/* 吸顶导航 */
+.nav {
+  position: sticky; top: 0; z-index: 60;
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
+  background: rgba(5,6,11,.78);
+  border-bottom: 1px solid rgba(255,255,255,.06);
+  margin: 0 -26px;
+}
+.nav-inner { display: flex; align-items: center; gap: 16px; max-width: var(--maxw); margin: 0 auto; padding: 0 26px; height: 62px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: -.01em; font-size: 16px; }
+.brand .mark { width: 28px; height: 28px; display: grid; place-items: center; flex: 0 0 auto; }
+.brand .mark svg { width: 100%; height: 100%; }
+.brand .name { white-space: nowrap; }
+.brand .name em { color: var(--cyan); font-style: normal; }
+.brand .ver {
+  font-family: var(--mono); font-size: 10px; color: var(--muted);
+  border: 1px solid var(--line); padding: 2px 7px; border-radius: 999px;
+  background: rgba(255,255,255,.03); white-space: nowrap;
+}
+.nav-links { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+.nav-links a {
+  color: var(--muted); font-size: 13px; padding: 7px 10px; border-radius: 9px;
+  transition: color .18s, background .18s; white-space: nowrap;
+}
+.nav-links a:hover { color: var(--text); background: rgba(255,255,255,.05); }
+.nav-links a.nav-hidden { display: none; }
+.nav-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.btn {
+  display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600;
+  padding: 8px 14px; border-radius: 11px; border: 1px solid transparent; cursor: pointer;
+  white-space: nowrap; transition: transform .18s, box-shadow .18s, background .18s, border-color .18s, color .18s;
+}
+.btn svg { width: 15px; height: 15px; }
+.btn-primary { background: var(--grad); color: #07080d; box-shadow: 0 8px 26px -10px rgba(139,124,255,.85); }
+.btn-primary:hover { transform: translateY(-1px); box-shadow: 0 12px 30px -10px rgba(42,212,240,.9); }
+.btn-ghost { background: rgba(255,255,255,.04); border-color: var(--line); color: var(--text); }
+.btn-ghost:hover { background: rgba(255,255,255,.08); border-color: var(--line-2); color: #fff; }
+.nav-toggle { display: none; background: none; border: 1px solid var(--line); color: var(--text); border-radius: 9px; padding: 6px 9px; cursor: pointer; }
+
+/* 报头 */
+header.report-head { padding: 46px 0 10px; }
+.eyebrow {
+  display: inline-flex; align-items: center; gap: 9px; font-size: 11.5px; letter-spacing: .14em;
+  text-transform: uppercase; color: var(--muted); font-weight: 600;
+  border: 1px solid var(--line); background: rgba(255,255,255,.03);
+  padding: 6px 12px 6px 10px; border-radius: 999px;
+}
+.eyebrow .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 4px rgba(67,224,160,.14); animation: pulse 2.2s infinite; flex: 0 0 auto; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.45} }
+h1 {
+  font-size: clamp(26px, 3.2vw, 40px); line-height: 1.12; letter-spacing: -.03em;
+  font-weight: 780; margin: 16px 0 10px;
+}
+.lede { color: var(--muted); font-size: 14.5px; max-width: 820px; margin: 0 0 22px; }
+
+/* 运行元数据瓦片 */
+.run-meta {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); gap: 1px;
+  margin: 0 0 14px; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--line);
+}
+.meta-tile { background: rgba(9,10,17,.9); padding: 12px 15px; min-width: 0; }
+.meta-tile .mk { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); font-family: var(--mono); }
+.meta-tile .mv { font-size: 13px; margin-top: 4px; color: var(--text); font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meta-tile .mv.small { font-size: 12px; }
+.run-raw { color: var(--dim); font: 11px var(--mono); margin: 0 0 4px; word-break: break-all; }
+.run-raw b { color: var(--muted); font-weight: 600; }
+
+/* 关键指标条（第 1 个格子渐变高亮，对齐站点 .stat 条） */
+.kpis {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1px;
+  margin: 0 0 14px; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--line);
+}
+.kpi { background: rgba(9,10,17,.86); padding: 15px 17px 14px; min-width: 0; }
+.kpi:first-child { background: linear-gradient(180deg, rgba(139,124,255,.16), rgba(9,10,17,.9)); }
+.kpi-label { color: var(--dim); font-size: 11.5px; letter-spacing: .02em; }
+.kpi-value { font-size: clamp(19px, 1.8vw, 24px); font-weight: 750; letter-spacing: -.02em; margin-top: 5px; font-variant-numeric: tabular-nums; }
+.kpi-value .u { font-size: .62em; color: var(--muted); font-weight: 600; margin-left: 2px; }
+.kpi-sub { color: var(--dim); font-size: 11px; margin-top: 3px; font-family: var(--mono); }
+
+/* 证据覆盖 */
+.coverage-banner { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin: 0 0 18px; }
+.coverage-card {
+  border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 13px 15px;
+  background: linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,.012));
+}
+.coverage-card.ok { border-color: rgba(67,224,160,.34); }
+.coverage-card.warn { border-color: rgba(255,199,96,.4); }
+.coverage-label { color: var(--dim); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; font-family: var(--mono); }
+.coverage-value { margin-top: 5px; color: var(--text); font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.coverage-card.warn .coverage-value { color: var(--amber); }
+.coverage-sub { margin-top: 4px; color: var(--dim); font-size: 11px; line-height: 1.55; }
+
+/* ---------- 章节 ---------- */
+.report-nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 16px; }
+.report-nav a {
+  font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px;
+  padding: 5px 11px; background: rgba(255,255,255,.02); transition: color .18s, border-color .18s, background .18s;
+}
+.report-nav a:hover { color: var(--cyan); border-color: rgba(42,212,240,.4); background: rgba(42,212,240,.06); }
+.report-nav a.nav-hidden { display: none; }
+
+.sec-head { max-width: 900px; margin: 0 0 16px; }
+.sec-label {
+  display: inline-flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 11px;
+  letter-spacing: .16em; text-transform: uppercase; color: var(--cyan);
+}
+.sec-label::before { content: ""; width: 22px; height: 1px; background: var(--grad); }
+.sec-desc { color: var(--muted); font-size: 13px; margin: 8px 0 0; line-height: 1.65; }
+
+.panel {
+  position: relative; margin: 26px 0; padding: 22px 24px 24px;
+  border: 1px solid var(--line); border-radius: var(--radius);
+  background: linear-gradient(180deg, rgba(15,17,27,.72), rgba(8,9,15,.78));
+  box-shadow: 0 30px 80px -50px rgba(0,0,0,.95), inset 0 1px 0 rgba(255,255,255,.04);
+  min-width: 0;
+}
+.panel::after {
+  content: ""; position: absolute; inset: 0; border-radius: var(--radius); pointer-events: none;
+  background: radial-gradient(520px 200px at 100% 0%, rgba(42,212,240,.07), transparent 72%);
+}
+.panel > * { position: relative; z-index: 1; }
+.panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; margin-bottom: 10px; flex-wrap: wrap; }
+h2 { margin: 0; font-size: 20px; letter-spacing: -.02em; font-weight: 720; }
+.panel-head p { margin: 6px 0 0; color: var(--muted); font-size: 12.8px; line-height: 1.6; max-width: 1080px; }
+.controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.controls label { color: var(--muted); font-size: 12px; display: inline-flex; align-items: center; gap: 6px; }
+input[type="number"], input[type="search"], select {
+  background: rgba(255,255,255,.04); color: var(--text); border: 1px solid var(--line);
+  border-radius: 8px; padding: 6px 9px; font: inherit; font-size: 12px;
+}
+input[type="number"] { width: 80px; }
+input:focus, select:focus, button:focus-visible, canvas:focus-visible { outline: 1px solid var(--cyan); outline-offset: 1px; }
+button {
+  background: rgba(255,255,255,.04); color: var(--text); border: 1px solid var(--line);
+  border-radius: 9px; padding: 6px 12px; font: inherit; font-size: 12px; cursor: pointer;
+  transition: border-color .18s, background .18s, color .18s;
+}
+button:hover { border-color: rgba(42,212,240,.5); color: #fff; background: rgba(42,212,240,.08); }
+.hint { color: var(--dim); font-size: 11.5px; margin: 2px 0 10px; }
+.chart-note {
+  color: var(--muted); font-size: 11.8px; line-height: 1.7; margin: 12px 0 0; padding: 11px 13px;
+  border: 1px solid rgba(42,212,240,.16); border-left: 2px solid rgba(42,212,240,.55);
+  border-radius: 0 10px 10px 0; background: rgba(42,212,240,.045);
+}
+.chart-note b { color: var(--cyan); font-weight: 600; }
+.muted { color: var(--muted); }
+.empty { color: var(--dim); padding: 20px 4px; font-size: 12.5px; }
+
+/* 图例 */
+.legend { display: flex; flex-wrap: wrap; gap: 12px; color: var(--muted); font-size: 11.5px; margin: 4px 0 8px; align-items: center; }
+.legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; vertical-align: 1px; }
+.heat-legend { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 10px; }
+.heat-legend i { display: inline-block; width: 12px; height: 10px; border-radius: 2px; background: linear-gradient(90deg,#081222,#194678,#2ea0be,#ffc760,#ff7a9c); margin: 0 2px; }
+.scroll { max-height: 680px; overflow: auto; border-radius: 12px; }
+canvas { display: block; }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: 20px; align-items: start; }
+.grid2 > .panel { margin: 0; }
 body.metrics-only .trace-only { display: none; }
 body.metrics-only #cdfPanel { display: none; }
 body.stacks-only .trace-only { display: none; }
@@ -32,231 +250,216 @@ body.stacks-only #metricsPanel,
 body.stacks-only #cdfPanel,
 body.stacks-only #quadrantPanel,
 body.stacks-only #busyPanel { display: none; }
-body.stacks-only nav a[href="#viewsV2Panel"] { display: none; }
-.page { max-width: 1680px; margin: 0 auto; padding: 22px 24px 40px; }
-header { padding: 8px 2px 18px; }
-.eyebrow { color: var(--accent); letter-spacing: .12em; text-transform: uppercase; font-size: 11px; font-weight: 700; }
-h1 { margin: 6px 0 8px; font-size: 28px; letter-spacing: -.02em; }
-.meta { color: var(--muted); font-size: 12px; word-break: break-all; }
-.kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin: 4px 0 16px; }
-.kpi { background: linear-gradient(180deg, #14213a, #0e1729); border: 1px solid var(--line); border-radius: 10px; padding: 11px 13px; min-height: 78px; }
-.kpi-label { color: var(--muted); font-size: 11px; }
-.kpi-value { font-size: 20px; font-weight: 700; margin-top: 5px; font-variant-numeric: tabular-nums; }
-.kpi-sub { color: var(--dim); font-size: 11px; margin-top: 3px; }
-.coverage-banner { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0 0 16px; }
-.coverage-card { background: rgba(16,26,46,.78); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-height: 72px; }
-.coverage-card.ok { border-color: rgba(46,196,182,.42); }
-.coverage-card.warn { border-color: rgba(255,183,3,.42); }
-.coverage-label { color: var(--muted); font-size: 11px; }
-.coverage-value { margin-top: 4px; color: var(--text); font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.coverage-sub { margin-top: 3px; color: var(--dim); font-size: 10.5px; line-height: 1.45; }
-.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px 16px; margin: 12px 0; box-shadow: 0 10px 30px rgba(0,0,0,.12); }
-.panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 6px; }
-h2 { margin: 0; font-size: 16px; letter-spacing: -.01em; }
-.panel-head p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
-.controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-.controls label { color: var(--muted); font-size: 12px; }
-input[type="number"], select { background: #0a1222; color: var(--text); border: 1px solid #2c4266; border-radius: 6px; padding: 5px 7px; font: inherit; }
-input[type="number"] { width: 76px; }
-button { background: #13233d; color: var(--text); border: 1px solid #2c4266; border-radius: 6px; padding: 5px 10px; font: inherit; cursor: pointer; }
-button:hover { border-color: var(--accent); color: #fff; }
-.hint { color: var(--dim); font-size: 11px; margin: 2px 0 8px; }
-.chart-note { color: #8aa0bd; font-size: 11px; line-height: 1.55; margin: 8px 0 0; padding-top: 7px; border-top: 1px solid rgba(52,78,113,.55); }
-.fg-bars { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 10px; }
-.fg-bar-row { display: grid; grid-template-columns: minmax(220px, 330px) minmax(0, 1fr) 100px; gap: 10px; align-items: center; font-size: 11px; }
-.fg-bar-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
-.fg-bar-name span { color: var(--dim); margin-left: 6px; }
-.fg-bar-track { height: 12px; background: rgba(52,78,113,.35); border-radius: 4px; overflow: hidden; }
-.fg-bar-track span { display: block; height: 100%; border-radius: 4px; }
-.fg-bar-value { color: var(--muted); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.fg-donut-wrap { display: flex; gap: 22px; align-items: center; flex-wrap: wrap; margin: 4px 0 10px; }
-.fg-donut-wrap svg { flex: 0 0 auto; }
-.fg-legend-list { display: grid; grid-template-columns: repeat(2, minmax(180px, 1fr)); gap: 5px 18px; font-size: 11px; }
-.fg-legend-list div { display: flex; align-items: center; gap: 7px; color: var(--muted); }
-.fg-legend-list i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; flex: 0 0 auto; }
-.fg-legend-list b { color: var(--text); font-weight: 500; margin-left: auto; font-variant-numeric: tabular-nums; }
-.scroll { max-height: 660px; overflow: auto; border-radius: 8px; }
-canvas { display: block; }
-.grid2 { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: 12px; }
-.grid2 > .panel { margin: 12px 0; }
-.views-v2-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 12px; align-items: start; }
-.view-v2-card { min-width: 0; border: 1px solid rgba(36,54,83,.7); border-radius: 9px; background: rgba(10,18,34,.45); padding: 12px 13px 13px; min-height: 104px; display: flex; flex-direction: column; }
-.view-v2-card.available { border-color: rgba(46,196,182,.55); }
-.view-v2-card.available.confidence-exact { border-color: rgba(46,196,182,.62); }
-.view-v2-card.available.confidence-inferred { border-color: rgba(255,183,3,.72); border-style: dashed; }
-.view-v2-card.available.confidence-partial { border-color: rgba(179,136,255,.72); }
-.view-v2-card.available.confidence-unknown { border-color: rgba(143,166,196,.7); }
-.view-v2-card.unavailable { background: rgba(10,18,34,.58); }
+body.stacks-only .report-nav a[href="#viewsV2Panel"] { display: none; }
+
+/* ---------- 生产视图（v2） ---------- */
+.views-v2-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 12px; align-items: start; }
+.view-v2-card {
+  min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--card); padding: 16px 17px 17px; min-height: 110px; display: flex; flex-direction: column;
+  transition: border-color .22s, box-shadow .22s;
+}
+.view-v2-card:hover { box-shadow: 0 18px 40px -32px rgba(139,124,255,.7); }
+.view-v2-card.available { border-color: rgba(67,224,160,.42); }
+.view-v2-card.available.confidence-exact { border-color: rgba(67,224,160,.55); }
+.view-v2-card.available.confidence-inferred { border-color: rgba(255,199,96,.55); border-style: dashed; }
+.view-v2-card.available.confidence-partial { border-color: rgba(139,124,255,.55); }
+.view-v2-card.available.confidence-unknown { border-color: rgba(153,162,183,.45); }
+.view-v2-card.unavailable { background: rgba(8,9,15,.6); }
 .view-v2-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .view-v2-heading { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
-.view-v2-head b { font-size: 13px; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.view-v2-index { color: var(--dim); font: 10px ui-monospace, SFMono-Regular, Consolas, monospace; }
+.view-v2-head b { font-size: 14px; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.view-v2-index { color: var(--dim); font: 10px var(--mono); }
 .view-v2-badges { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
-.view-v2-card.unavailable .badge.v2-available { color: #ffb703; }
-.view-v2-card.available .badge.v2-available { color: #2ec4b6; }
-.badge.v2-conf-exact { color: #2ec4b6; }
-.badge.v2-conf-inferred { color: #ffb703; }
-.badge.v2-conf-partial { color: #b388ff; }
-.badge.v2-conf-unknown { color: #8fa6c4; }
+.badge {
+  color: #dce8ff; border: 1px solid currentColor; border-radius: 999px; padding: 0 7px;
+  font-size: 10px; white-space: nowrap; opacity: .9; font-family: var(--mono); line-height: 1.7;
+}
+.view-v2-card.unavailable .badge.v2-available { color: var(--amber); }
+.view-v2-card.available .badge.v2-available { color: var(--green); }
+.badge.v2-conf-exact { color: var(--green); }
+.badge.v2-conf-inferred { color: var(--amber); }
+.badge.v2-conf-partial { color: var(--violet); }
+.badge.v2-conf-unknown { color: var(--muted); }
 .view-v2-sub { margin-top: 4px; color: var(--dim); font-size: 10.5px; }
-.view-v2-status { margin-top: 7px; color: var(--muted); font-size: 11px; }
-.view-v2-card.available .view-v2-status { color: #2ec4b6; }
-.view-v2-card.confidence-inferred .view-v2-status { color: #ffb703; }
-.view-v2-card.confidence-partial .view-v2-status { color: #b388ff; }
-.view-v2-reason { margin-top: 5px; color: #a9bdd8; font-size: 11px; line-height: 1.4; }
-.view-v2-body { margin-top: 9px; min-width: 0; }
-.view-v2-meta { margin-top: 9px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 10px; word-break: break-word; }
-.v2-chart { margin: 3px 0 0; border: 1px solid rgba(36,54,83,.48); border-radius: 7px; background: rgba(7,13,25,.38); overflow: hidden; }
+.view-v2-status { margin-top: 8px; color: var(--muted); font-size: 11.5px; }
+.view-v2-card.available .view-v2-status { color: var(--green); }
+.view-v2-card.confidence-inferred .view-v2-status { color: var(--amber); }
+.view-v2-card.confidence-partial .view-v2-status { color: var(--violet); }
+.view-v2-reason { margin-top: 5px; color: var(--muted); font-size: 11.5px; line-height: 1.55; }
+.view-v2-body { margin-top: 10px; min-width: 0; }
+.view-v2-meta { margin-top: 10px; color: var(--muted); font-family: var(--mono); font-size: 10px; word-break: break-word; }
+.v2-chart { margin: 3px 0 0; border: 1px solid var(--line); border-radius: 10px; background: rgba(8,9,15,.55); overflow: hidden; }
 .v2-svg { display: block; width: 100%; height: auto; }
 .v2-svg text { pointer-events: none; }
-.v2-svg .v2-grid-line { stroke: rgba(52,78,113,.42); stroke-width: 1; }
-.v2-svg .v2-axis-line { stroke: rgba(96,124,160,.7); stroke-width: 1; }
-.v2-svg .v2-zero-line { stroke: rgba(232,238,251,.42); stroke-width: 1; stroke-dasharray: 3 3; }
-.v2-svg .v2-tick { fill: #7890ae; font: 9.5px ui-monospace, SFMono-Regular, Consolas, monospace; }
-.v2-svg .v2-axis-label { fill: #95abc8; font: 10px ui-monospace, SFMono-Regular, Consolas, monospace; }
-.v2-svg .v2-bar-label { fill: #cfe0f8; font: 10.5px -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", Arial, sans-serif; }
-.v2-svg .v2-bar-sub { fill: #7890ae; font: 9px ui-monospace, SFMono-Regular, Consolas, monospace; }
-.v2-svg .v2-value-label { fill: #b9cbe4; font: 9.5px ui-monospace, SFMono-Regular, Consolas, monospace; }
+.v2-svg .v2-grid-line { stroke: rgba(255,255,255,.07); stroke-width: 1; }
+.v2-svg .v2-axis-line { stroke: rgba(255,255,255,.16); stroke-width: 1; }
+.v2-svg .v2-zero-line { stroke: rgba(238,241,248,.38); stroke-width: 1; stroke-dasharray: 3 3; }
+.v2-svg .v2-tick { fill: var(--dim); font: 9.5px var(--mono); }
+.v2-svg .v2-axis-label { fill: var(--muted); font: 10px var(--mono); }
+.v2-svg .v2-bar-label { fill: #cfe0f8; font: 10.5px var(--sans); }
+.v2-svg .v2-bar-sub { fill: var(--dim); font: 9px var(--mono); }
+.v2-svg .v2-value-label { fill: var(--muted); font: 9.5px var(--mono); }
 .v2-svg .v2-hover-target { cursor: crosshair; }
 .v2-svg .v2-hover-target:hover { filter: brightness(1.22); }
-.v2-svg .v2-point { stroke: #07101f; stroke-width: 1; }
+.v2-svg .v2-point { stroke: #05060b; stroke-width: 1; }
 .v2-svg .v2-band { pointer-events: none; }
-.v2-svg .v2-edge { fill: none; stroke: #7890ae; }
-.v2-svg .v2-edge-label { fill: #a9bdd8; font: 9px ui-monospace, SFMono-Regular, Consolas, monospace; paint-order: stroke; stroke: #0a1222; stroke-width: 3px; }
-.v2-svg .v2-node-label { fill: #e8eefb; font: 10.5px -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", Arial, sans-serif; }
-.v2-svg .v2-node-sub { fill: #7890ae; font: 8.5px ui-monospace, SFMono-Regular, Consolas, monospace; }
-.v2-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 6px; margin: 9px 0 8px; }
-.v2-stat { min-width: 0; background: rgba(9,17,31,.7); border: 1px solid rgba(36,54,83,.5); border-radius: 6px; padding: 6px 7px; }
+.v2-svg .v2-edge { fill: none; stroke: var(--dim); }
+.v2-svg .v2-edge-label { fill: var(--muted); font: 9px var(--mono); paint-order: stroke; stroke: #0b0d16; stroke-width: 3px; }
+.v2-svg .v2-node-label { fill: var(--text); font: 10.5px var(--sans); }
+.v2-svg .v2-node-sub { fill: var(--dim); font: 8.5px var(--mono); }
+.v2-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px; margin: 10px 0 8px; }
+.v2-stat { min-width: 0; background: rgba(255,255,255,.035); border: 1px solid var(--line); border-radius: 9px; padding: 7px 9px; }
 .v2-stat-label { display: block; color: var(--dim); font-size: 9.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.v2-stat b { display: block; margin-top: 2px; color: var(--text); font: 11px ui-monospace, SFMono-Regular, Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v2-stat b { display: block; margin-top: 2px; color: var(--text); font: 11px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v2-stat-sub { display: block; margin-top: 1px; color: var(--muted); font-size: 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.v2-legend { margin: 5px 0 4px; gap: 10px; }
+.v2-legend { margin: 6px 0 4px; gap: 12px; }
 .v2-legend i.v2-dash { background: transparent !important; border-top: 2px dashed currentColor; height: 0; }
 .v2-provenance { display: flex; flex-wrap: wrap; gap: 5px 12px; margin-top: 4px; color: var(--dim); font-size: 9.5px; }
-.v2-provenance code { color: #b9cbe4; font: 9.5px ui-monospace, SFMono-Regular, Consolas, monospace; }
-.v2-provenance .v2-conf-exact code { color: #2ec4b6; }
-.v2-provenance .v2-conf-inferred code { color: #ffb703; }
-.v2-provenance .v2-conf-partial code { color: #b388ff; }
-.v2-provenance .v2-conf-unknown code { color: #8fa6c4; }
-.v2-empty { border: 1px dashed rgba(95,118,150,.5); border-radius: 7px; background: rgba(9,17,31,.45); padding: 16px 13px; color: var(--muted); font-size: 11.5px; line-height: 1.5; }
-.v2-empty b { display: block; margin-bottom: 3px; color: #d7e5fa; font-size: 12px; }
-.v2-empty.unavailable { border-color: rgba(255,183,3,.38); }
+.v2-provenance code { color: #b9cbe4; font: 9.5px var(--mono); }
+.v2-provenance .v2-conf-exact code { color: var(--green); }
+.v2-provenance .v2-conf-inferred code { color: var(--amber); }
+.v2-provenance .v2-conf-partial code { color: var(--violet); }
+.v2-provenance .v2-conf-unknown code { color: var(--muted); }
+.v2-empty { border: 1px dashed rgba(255,255,255,.16); border-radius: 10px; background: rgba(8,9,15,.5); padding: 18px 15px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+.v2-empty b { display: block; margin-bottom: 3px; color: #d7e5fa; font-size: 12.5px; }
+.v2-empty.unavailable { border-color: rgba(255,199,96,.34); }
 .v2-empty span { display: block; }
-.v2-notice { border-left: 3px solid #ffb703; background: rgba(255,183,3,.08); border-radius: 0 6px 6px 0; padding: 6px 8px; margin: 0 0 7px; color: #e3d0a2; font-size: 10.5px; line-height: 1.45; }
-.v2-notice.info { border-left-color: var(--accent); background: rgba(76,201,240,.07); color: #b9d9ea; }
-.v2-spark-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-top: 8px; }
-.v2-spark { min-width: 0; border: 1px solid rgba(36,54,83,.5); border-radius: 6px; background: rgba(9,17,31,.55); padding: 6px 7px; }
+.v2-notice { border-left: 3px solid var(--amber); background: rgba(255,199,96,.08); border-radius: 0 8px 8px 0; padding: 7px 10px; margin: 0 0 8px; color: #e3d0a2; font-size: 11px; line-height: 1.55; }
+.v2-notice.info { border-left-color: var(--cyan); background: rgba(42,212,240,.07); color: #b9d9ea; }
+.v2-spark-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.v2-spark { min-width: 0; border: 1px solid var(--line); border-radius: 9px; background: rgba(255,255,255,.03); padding: 7px 9px; }
 .v2-spark-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 9.5px; }
 .v2-spark-head .fn { color: #cfe0f8; font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v2-spark-svg { display: block; width: 100%; height: 40px; margin-top: 3px; }
-.v2-kpi-inline { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font: 9.5px ui-monospace, SFMono-Regular, Consolas, monospace; }
-.v2-flag { color: #ffb703; }
-.v2-flag.partial { color: #b388ff; }
-.v2-flag.exact { color: #2ec4b6; }
+.v2-kpi-inline { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font: 9.5px var(--mono); }
+.v2-flag { color: var(--amber); }
+.v2-flag.partial { color: var(--violet); }
+.v2-flag.exact { color: var(--green); }
 .v2-table-note { margin-top: 5px; color: var(--dim); font-size: 9.5px; }
-.empty { color: var(--dim); padding: 18px 4px; font-size: 12px; }
-.legend { display: flex; flex-wrap: wrap; gap: 12px; color: var(--muted); font-size: 11px; margin: 4px 0 6px; }
-.legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; vertical-align: 1px; }
-.bar-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) 210px; gap: 8px; align-items: center; padding: 5px 0; border-bottom: 1px solid rgba(36,54,83,.45); }
-.bar-rank { color: var(--dim); text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ---------- TopN / cohort ---------- */
+.bar-row { display: grid; grid-template-columns: 26px minmax(0, 1fr) 230px; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,.06); }
+.bar-row:last-child { border-bottom: 0; }
+.bar-rank { color: var(--dim); text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; }
 .bar-title { display: flex; gap: 8px; align-items: center; min-width: 0; }
-.bar-title .fn { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.badge { color: #dce8ff; border: 1px solid currentColor; border-radius: 999px; padding: 0 6px; font-size: 10px; white-space: nowrap; opacity: .9; }
-.bar-track { height: 7px; border-radius: 999px; background: #0a1222; margin-top: 4px; overflow: hidden; }
-.bar-fill { height: 100%; border-radius: 999px; min-width: 2px; }
+.bar-title .fn { font-family: var(--mono); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar-track { height: 7px; border-radius: 999px; background: rgba(255,255,255,.06); margin-top: 5px; overflow: hidden; }
+.bar-fill { height: 100%; border-radius: 999px; min-width: 2px; box-shadow: 0 0 12px -4px currentColor; }
 .bar-stats { text-align: right; color: var(--muted); font-size: 11px; }
-.bar-stats b { display: block; color: var(--text); font-size: 12px; font-variant-numeric: tabular-nums; }
-.heat-legend { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 10px; }
-.heat-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: #4cc9f0; }
-.cohort-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 8px 0 12px; }
-.cohort-stat { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
-.cohort-stat span { display: block; color: var(--muted); font-size: 11px; }
-.cohort-stat b { display: block; margin-top: 3px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.bar-stats b { display: block; color: var(--text); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.cohort-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin: 10px 0 14px; }
+.cohort-stat { background: rgba(255,255,255,.035); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.cohort-stat > span { display: block; color: var(--muted); font-size: 11px; }
+.cohort-stat b { display: block; margin-top: 3px; font-size: 13.5px; font-variant-numeric: tabular-nums; color: var(--text); }
 .cohort-table { border-top: 1px solid var(--line); }
-.cohort-head, .cohort-row { display: grid; grid-template-columns: minmax(180px, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) 70px; gap: 12px; align-items: center; padding: 7px 0; border-bottom: 1px solid rgba(36,54,83,.55); }
+.cohort-head, .cohort-row {
+  display: grid; grid-template-columns: minmax(180px, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) 74px;
+  gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,.06);
+}
 .cohort-head { color: var(--dim); font-size: 10px; letter-spacing: .06em; text-transform: uppercase; }
 .cohort-label { display: flex; gap: 7px; align-items: center; min-width: 0; }
-.cohort-label .fn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
-.cohort-cell { display: grid; grid-template-columns: minmax(0, 1fr) 58px; gap: 6px; align-items: center; }
-.cohort-track { display: block; height: 7px; overflow: hidden; border-radius: 999px; background: #0a1222; }
+.cohort-label .fn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; }
+.cohort-cell { display: grid; grid-template-columns: minmax(0, 1fr) 60px; gap: 6px; align-items: center; }
+.cohort-track { display: block; height: 7px; overflow: hidden; border-radius: 999px; background: rgba(255,255,255,.06); }
 .cohort-track i { display: block; height: 100%; min-width: 0; border-radius: 999px; }
-.cohort-track.slow i { background: #ff6b6b; }
-.cohort-track.typical i { background: #4cc9f0; }
+.cohort-track.slow i { background: linear-gradient(90deg, var(--rose), #ff9f8f); }
+.cohort-track.typical i { background: var(--grad); }
 .cohort-cell b { color: var(--muted); text-align: right; font-size: 11px; font-variant-numeric: tabular-nums; }
-.cohort-delta { color: var(--muted); text-align: right; font-size: 11px; font-variant-numeric: tabular-nums; }
-.cohort-delta.up { color: #ffb703; }
-.cohort-delta.down { color: #2ec4b6; }
-.cohort-notes { margin-top: 9px; color: var(--dim); font-size: 11px; line-height: 1.5; }
-.metrics-category-head { margin: 12px 0 2px; padding-left: 10px; border-left: 3px solid #4cc9f0; }
-.metrics-category-head h3 { margin: 0 0 3px; font-size: 15px; font-weight: 600; }
-.metrics-category-head p { margin: 0; color: var(--dim); font-size: 11px; line-height: 1.6; }
-.metrics-section-intro { margin: 6px 0 2px; font-size: 11px; }
-.metrics-section-list { display: grid; gap: 16px; margin-top: 10px; }
-.metrics-section { min-width: 0; padding: 12px 12px 10px; border: 1px solid rgba(36,54,83,.7); border-radius: 10px; background: rgba(8,13,25,.34); }
-.metrics-section .metrics-category-head { margin: 0 0 4px; }
-.metrics-section-stats { margin-top: 5px; color: var(--dim); font-size: 10.5px; font-variant-numeric: tabular-nums; }
-.metrics-panel-list { display: grid; gap: 12px; margin-top: 10px; }
-.metrics-panel { min-width: 0; padding: 10px; border: 1px solid rgba(36,54,83,.5); border-radius: 8px; background: rgba(5,11,20,.35); }
-.metrics-panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin: 0 0 2px; }
-.metrics-panel-title { margin: 0; font-size: 13px; font-weight: 600; }
-.metrics-panel-note { margin: 2px 0 0; color: var(--dim); font-size: 10.5px; line-height: 1.5; }
-.metrics-panel-stats { color: var(--dim); font-size: 10.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.metrics-panel[hidden], .metrics-panel-detail[hidden], .metrics-section[hidden] { display: none !important; }
-.metrics-dcmi-guide { margin: 7px 0 5px; padding: 9px 11px; border: 1px solid rgba(76,201,240,.3); border-radius: 7px; background: rgba(76,201,240,.055); color: var(--muted); font-size: 11.5px; line-height: 1.7; }
-.metrics-dcmi-guide b { color: #9fe8ff; font-weight: 600; }
-.metrics-dcmi-guide code { color: #dbe7f8; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
-.metrics-hook-doc { margin: 6px 0 8px; border: 1px solid rgba(36,54,83,.55); border-radius: 8px; background: rgba(10,18,34,.45); padding: 6px 10px; }
-.metrics-hook-doc summary { cursor: pointer; color: var(--muted); font-size: 11.5px; }
-.metrics-hook-table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 10.5px; }
-.metrics-hook-table th, .metrics-hook-table td { border-top: 1px solid rgba(36,54,83,.45); padding: 4px 6px; text-align: left; vertical-align: top; }
-.metrics-hook-table th { color: var(--dim); font-weight: 500; }
+.cohort-delta { color: var(--muted); text-align: right; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.cohort-delta.up { color: var(--amber); }
+.cohort-delta.down { color: var(--green); }
+.cohort-notes { margin-top: 10px; color: var(--dim); font-size: 11.5px; line-height: 1.6; }
 
-.metrics-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 6px; }
-.metrics-search { flex: 1 1 240px; min-width: 210px; max-width: 420px; background: #0a1222; color: var(--text); border: 1px solid #2c4266; border-radius: 6px; padding: 5px 8px; font: inherit; }
+/* ---------- 指标矩阵 ---------- */
+.metrics-meta-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 12px; }
+.metrics-meta-list span {
+  font-family: var(--mono); font-size: 10.5px; color: var(--muted);
+  border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; background: rgba(255,255,255,.025);
+}
+.metrics-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 8px; }
+.metrics-search { flex: 1 1 240px; min-width: 210px; max-width: 420px; }
 .metrics-search::placeholder { color: var(--dim); }
-.metrics-toggle { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 11px; white-space: nowrap; }
-.metrics-sort { background: #0a1222; color: var(--text); border: 1px solid #2c4266; border-radius: 6px; padding: 5px 8px; font: inherit; font-size: 11px; }
-.metrics-visible-count { margin-left: auto; color: var(--dim); font-size: 11px; white-space: nowrap; }
-.metrics-scale { display: flex; align-items: center; gap: 6px; justify-content: flex-end; margin: 6px 0 3px; color: var(--dim); font-size: 10px; }
-.metrics-scale-bar { width: 110px; height: 7px; border-radius: 999px; border: 1px solid rgba(255,255,255,.08); background: linear-gradient(90deg,#081222,#194678,#2ea0be,#ffb703,#ff6b6b); }
+.metrics-toggle { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11.5px; white-space: nowrap; cursor: pointer; }
+.metrics-toggle input { accent-color: var(--cyan); }
+.metrics-sort { font-size: 11.5px; }
+.metrics-visible-count { margin-left: auto; color: var(--dim); font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.metrics-section-intro { margin: 10px 0 2px; font-size: 12px; }
+.metrics-section-list { display: grid; gap: 18px; margin-top: 12px; }
+.metrics-section {
+  min-width: 0; padding: 16px 16px 14px; border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: rgba(8,9,15,.42);
+}
+.metrics-panel-list { display: grid; gap: 14px; margin-top: 12px; }
+.metrics-panel {
+  min-width: 0; padding: 13px 14px; border: 1px solid rgba(255,255,255,.07); border-radius: 11px;
+  background: rgba(5,6,11,.45);
+}
+.metrics-panel[hidden], .metrics-panel-detail[hidden], .metrics-section[hidden], .metrics-stats-scroll[hidden], .metrics-stats-empty[hidden] { display: none !important; }
+.metrics-panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin: 0 0 4px; flex-wrap: wrap; }
+.metrics-panel-title { margin: 0; font-size: 13.5px; font-weight: 650; }
+.metrics-panel-note { margin: 3px 0 0; color: var(--dim); font-size: 10.8px; line-height: 1.55; }
+.metrics-panel-stats { color: var(--dim); font-size: 10.8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.metrics-category-head { margin: 0 0 6px; padding-left: 12px; border-left: 2px solid var(--cyan); }
+.metrics-category-head h3 { margin: 0 0 3px; font-size: 15px; font-weight: 650; letter-spacing: -.01em; }
+.metrics-category-head p { margin: 0; color: var(--muted); font-size: 11.5px; line-height: 1.65; }
+.metrics-section-stats { margin-top: 6px; color: var(--dim); font-size: 10.8px; font-variant-numeric: tabular-nums; }
+.metrics-dcmi-guide {
+  margin: 9px 0 7px; padding: 10px 12px; border: 1px solid rgba(42,212,240,.22); border-radius: 9px;
+  background: rgba(42,212,240,.05); color: var(--muted); font-size: 11.5px; line-height: 1.75;
+}
+.metrics-dcmi-guide b { color: #9fe8ff; font-weight: 600; }
+.metrics-dcmi-guide code { color: #dbe7f8; font-family: var(--mono); }
+.metrics-hook-doc { margin: 6px 0 9px; border: 1px solid var(--line); border-radius: 10px; background: rgba(255,255,255,.02); padding: 7px 11px; }
+.metrics-hook-doc summary { cursor: pointer; color: var(--muted); font-size: 11.5px; }
+.metrics-hook-doc summary:hover { color: var(--cyan); }
+.metrics-hook-table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 10.8px; table-layout: fixed; }
+.metrics-hook-table th, .metrics-hook-table td { border-top: 1px solid rgba(255,255,255,.07); padding: 5px 7px; text-align: left; vertical-align: top; word-break: break-word; overflow-wrap: anywhere; }
+.metrics-hook-table th { color: var(--dim); font-weight: 500; }
+.metrics-scale { display: flex; align-items: center; gap: 8px; justify-content: flex-end; margin: 7px 0 4px; color: var(--dim); font-size: 10px; flex-wrap: wrap; }
+.metrics-scale-bar { width: 110px; height: 7px; border-radius: 999px; border: 1px solid rgba(255,255,255,.08); background: linear-gradient(90deg,#081222,#194678,#2ea0be,#ffc760,#ff7a9c); }
 .metrics-scale .muted { margin-left: 6px; }
-.metrics-matrix-wrap { border: 1px solid rgba(36,54,83,.55); border-radius: 8px; background: rgba(8,13,25,.7); overflow: hidden; }
-.metrics-matrix-wrap { position: relative; }
+.metrics-matrix-wrap { position: relative; border: 1px solid var(--line); border-radius: 10px; background: rgba(5,6,11,.6); overflow: hidden; }
 .metrics-matrix-wrap canvas { display: block; width: 100%; }
 .metrics-section-crosshair { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
-.metrics-detail { margin-top: 12px; border: 1px solid rgba(36,54,83,.55); border-radius: 8px; background: rgba(10,18,34,.45); padding: 10px 12px 8px; }
-.metrics-detail-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 6px; }
+.metrics-detail { margin-top: 12px; border: 1px solid var(--line); border-radius: 10px; background: rgba(255,255,255,.025); padding: 12px 13px 8px; }
+.metrics-detail-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 6px; flex-wrap: wrap; }
 .metrics-detail-title { min-width: 0; }
-.metrics-detail-title h3 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; }
+.metrics-detail-title h3 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 650; }
 .metrics-detail-title p { margin: 2px 0 0; color: var(--dim); font-size: 10.5px; }
-.metric-detail-toggle { margin-top: 4px; padding: 2px 8px; border: 1px solid rgba(76,201,240,.42); border-radius: 999px; background: rgba(76,201,240,.08); color: #9fe8ff; font-size: 10px; cursor: pointer; }
-.metric-detail-toggle:hover { background: rgba(76,201,240,.16); }
-.metrics-detail-legend { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; max-width: 72%; }
-.metric-legend-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 220px; padding: 2px 6px; border: 1px solid rgba(36,54,83,.65); border-radius: 999px; background: #0c1527; color: var(--muted); font-size: 10px; }
+.metric-detail-toggle {
+  margin-top: 5px; padding: 2px 9px; border: 1px solid rgba(42,212,240,.4); border-radius: 999px;
+  background: rgba(42,212,240,.08); color: #9fe8ff; font-size: 10px; cursor: pointer;
+}
+.metric-detail-toggle:hover { background: rgba(42,212,240,.16); }
+.metrics-detail-legend { display: flex; flex-wrap: wrap; gap: 5px; justify-content: flex-end; max-width: 72%; }
+.metric-legend-chip {
+  display: inline-flex; align-items: center; gap: 5px; max-width: 220px; padding: 2px 7px;
+  border: 1px solid var(--line); border-radius: 999px; background: rgba(255,255,255,.035); color: var(--muted); font-size: 10px;
+}
 .metric-legend-chip i { flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; }
 .metric-legend-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .metric-legend-chip b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .metrics-detail-chart { min-width: 0; position: relative; }
-.metrics-stats { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
-.metrics-stats-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 7px; }
-.metrics-stats-head h3 { margin: 0; font-size: 13px; font-weight: 600; }
+.metrics-stats { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
+.metrics-stats-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; flex-wrap: wrap; }
+.metrics-stats-head h3 { margin: 0; font-size: 14px; font-weight: 650; }
 .metrics-stats-meta { color: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.metrics-stats-scroll { max-width: 100%; max-height: 420px; overflow: auto; -webkit-overflow-scrolling: touch; border: 1px solid rgba(36,54,83,.55); border-radius: 8px; }
-.metrics-stats-scroll[hidden], .metrics-stats-empty[hidden] { display: none; }
-.metrics-stats-table { width: 100%; min-width: 880px; border-collapse: collapse; table-layout: fixed; font-size: 11px; }
-.metrics-stats-table th, .metrics-stats-table td { padding: 7px 9px; border-bottom: 1px solid rgba(36,54,83,.55); text-align: right; vertical-align: middle; }
-.metrics-stats-table th { background: #0d1729; color: var(--dim); font-size: 10px; font-weight: 600; letter-spacing: .04em; white-space: nowrap; }
+.metrics-stats-scroll { max-width: 100%; max-height: 440px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+.metrics-stats-table { width: 100%; min-width: 880px; border-collapse: collapse; table-layout: fixed; font-size: 11.5px; }
+.metrics-stats-table th, .metrics-stats-table td { padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,.06); text-align: right; vertical-align: middle; }
+.metrics-stats-table th { position: sticky; top: 0; background: #0d1018; color: var(--dim); font-size: 10px; font-weight: 600; letter-spacing: .04em; white-space: nowrap; z-index: 1; }
 .metrics-stats-table th:first-child, .metrics-stats-table td:first-child, .metrics-stats-table th:last-child, .metrics-stats-table td:last-child { text-align: left; }
 .metrics-stats-table th:nth-child(1) { width: 28%; }
 .metrics-stats-table th:nth-child(2), .metrics-stats-table th:nth-child(3), .metrics-stats-table th:nth-child(4), .metrics-stats-table th:nth-child(5) { width: 10%; }
 .metrics-stats-table th:nth-child(6) { width: 14%; }
 .metrics-stats-table th:nth-child(7) { width: 18%; }
 .metrics-stats-table tbody tr:last-child td { border-bottom: 0; }
-.metrics-stats-table tbody tr:hover td { background: rgba(76,201,240,.045); }
+.metrics-stats-table tbody tr:hover td { background: rgba(139,124,255,.07); }
 .metrics-stat-name { overflow: hidden; }
 .metrics-stat-name-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.metrics-stat-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
-.metrics-stat-name .badge { flex: 0 0 auto; color: var(--accent); }
+.metrics-stat-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); }
+.metrics-stat-name .badge { flex: 0 0 auto; color: var(--cyan); }
 .metrics-stat-value { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .metrics-stat-value.primary { color: var(--text); font-weight: 600; }
 .metrics-stat-source { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); }
@@ -264,75 +467,118 @@ canvas { display: block; }
 .metrics-heatmap { width: 100%; border-collapse: separate; border-spacing: 3px; font-size: 11px; }
 .metrics-heatmap th { color: var(--dim); font-weight: 500; text-align: left; padding: 4px 6px; white-space: nowrap; }
 .metrics-heatmap thead th { text-align: center; }
-.metrics-heatmap tbody th { color: var(--muted); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
-.metrics-heatmap td { padding: 7px 8px; border-radius: 4px; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; background: rgba(52,78,113,.22); }
+.metrics-heatmap tbody th { color: var(--muted); font-family: var(--mono); }
+.metrics-heatmap td { padding: 8px 9px; border-radius: 5px; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; background: rgba(255,255,255,.05); }
 .metrics-heatmap td.na { color: var(--dim); text-align: center; }
-.notes { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.notes h3 { margin: 0 0 6px; font-size: 12px; color: var(--muted); font-weight: 600; }
-.notes ul { margin: 0; padding-left: 18px; color: var(--muted); }
-.notes li { margin: 3px 0; }
-.notes .warn li { color: #ffd28a; }
-footer { color: var(--dim); font-size: 11px; margin-top: 20px; border-top: 1px solid var(--line); padding-top: 10px; word-break: break-all; }
-#tooltip { position: fixed; z-index: 99; display: none; max-width: 440px; background: rgba(8,13,25,.96); border: 1px solid #3a557c; border-radius: 8px; padding: 8px 10px; color: var(--text); font-size: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.35); pointer-events: none; }
-#tooltip b { color: #fff; }
-#tooltip .muted { color: var(--muted); }
-#tooltip .tip-meta { display: flex; flex-wrap: wrap; gap: 3px 10px; margin-top: 6px; padding-top: 5px; border-top: 1px solid rgba(58,85,124,.65); color: #8fa6c4; font: 9.5px ui-monospace, SFMono-Regular, Consolas, monospace; }
-#tooltip .tip-conf-exact { color: #2ec4b6; }
-#tooltip .tip-conf-inferred { color: #ffb703; }
-#tooltip .tip-conf-partial { color: #b388ff; }
-#tooltip .tip-conf-unknown { color: #8fa6c4; }
-.report-nav { display: flex; flex-wrap: wrap; gap: 14px; margin: 0 0 14px; font-size: 12px; }
-.report-nav a { color: var(--muted); text-decoration: none; border-bottom: 1px dotted rgba(143,166,196,.45); padding-bottom: 1px; }
-.report-nav a:hover { color: var(--accent); border-color: var(--accent); }
-.fg-meta-line { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--muted); font-size: 11px; margin: 2px 0 8px; }
+
+/* ---------- 火焰图 ---------- */
+.fg-meta-line { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--muted); font-size: 11.5px; margin: 2px 0 10px; }
 .fg-meta-line b { color: var(--text); font-weight: 600; }
-.fg-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 8px 0 10px; }
-.fg-stat { border: 1px solid rgba(36,54,83,.7); border-radius: 8px; background: rgba(10,18,34,.45); padding: 8px 10px; min-width: 0; }
+.fg-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 8px 0 12px; }
+.fg-stat { border: 1px solid var(--line); border-radius: 10px; background: rgba(255,255,255,.035); padding: 9px 11px; min-width: 0; }
 .fg-stat-label { display: block; color: var(--dim); font-size: 9.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fg-stat b { display: block; margin-top: 3px; color: var(--text); font: 13px ui-monospace, SFMono-Regular, Consolas, monospace; font-variant-numeric: tabular-nums; }
+.fg-stat b { display: block; margin-top: 3px; color: var(--text); font: 14px var(--mono); font-variant-numeric: tabular-nums; }
 .fg-stat-sub { display: block; margin-top: 2px; color: var(--muted); font-size: 9.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fg-legend { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 10px; }
-.fg-chip { display: inline-flex; align-items: center; gap: 6px; background: #0d1729; color: var(--text); border: 1px solid #2c4266; border-radius: 999px; padding: 4px 9px; font-size: 10.5px; }
+.fg-chip {
+  display: inline-flex; align-items: center; gap: 6px; background: rgba(255,255,255,.035); color: var(--text);
+  border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; font-size: 10.5px; cursor: pointer;
+  transition: border-color .18s, background .18s;
+}
 .fg-chip i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; }
 .fg-chip span { color: var(--muted); font-variant-numeric: tabular-nums; }
 .fg-chip.off { opacity: .38; text-decoration: line-through; }
-.fg-chip:hover { border-color: var(--accent); }
-.fg-scroll { max-height: 900px; overflow: auto; border: 1px solid rgba(36,54,83,.55); border-radius: 8px; background: #0a1222; }
+.fg-chip:hover { border-color: rgba(42,212,240,.5); background: rgba(42,212,240,.07); }
+.fg-scroll { max-height: 900px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: rgba(5,6,11,.7); }
 .fg-svg { display: block; width: 100%; height: auto; min-height: 260px; }
-.fg-rect { stroke: rgba(8,13,25,.86); stroke-width: 1; cursor: pointer; }
+.fg-rect { stroke: rgba(5,6,11,.86); stroke-width: 1; cursor: pointer; }
 .fg-node:hover .fg-rect { stroke: #fff; stroke-width: 1.5; }
 .fg-node.fg-dim { opacity: .08; pointer-events: none; }
 .fg-node.fg-hit .fg-rect { stroke: #fff; stroke-width: 2; }
-.fg-label { fill: #f2f7ff; font: 10px ui-monospace, SFMono-Regular, Consolas, monospace; pointer-events: none; }
-.fg-axis { fill: #7890ae; font: 9.5px ui-monospace, SFMono-Regular, Consolas, monospace; }
+.fg-label { fill: #f2f7ff; font: 10px var(--mono); pointer-events: none; }
+.fg-axis { fill: var(--dim); font: 9.5px var(--mono); }
 .fg-status { margin: 8px 0; }
-.fg-unavailable-card { border: 1px dashed rgba(255,183,3,.55); border-radius: 9px; background: rgba(255,183,3,.07); padding: 12px 14px; color: #ffd166; }
+.fg-unavailable-card { border: 1px dashed rgba(255,199,96,.5); border-radius: 12px; background: rgba(255,199,96,.06); padding: 14px 16px; color: #ffd166; }
 .fg-unavailable-card b { display: block; color: #ffe3a3; margin-bottom: 4px; }
-.fg-unavailable-card span { display: block; margin-top: 5px; color: var(--muted); font: 10.5px ui-monospace, SFMono-Regular, Consolas, monospace; word-break: break-all; }
-.fg-table-wrap { margin-top: 12px; }
-.fg-subhead { color: var(--muted); font-size: 11px; font-weight: 700; margin: 10px 0 5px; }
-.fg-table-scroll { overflow: auto; }
+.fg-unavailable-card span { display: block; margin-top: 5px; color: var(--muted); font: 10.5px var(--mono); word-break: break-all; }
+.fg-table-wrap { margin-top: 14px; }
+.fg-subhead { color: var(--muted); font-size: 11px; font-weight: 700; margin: 12px 0 6px; letter-spacing: .04em; }
+.fg-table-scroll { overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
 .fg-table { width: 100%; border-collapse: collapse; font-size: 11px; }
-.fg-table th { color: var(--dim); font-weight: 600; text-align: left; padding: 5px 7px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-.fg-table td { padding: 5px 7px; border-bottom: 1px solid rgba(36,54,83,.45); vertical-align: top; }
+.fg-table th { position: sticky; top: 0; z-index: 1; background: #0d1018; color: var(--dim); font-weight: 600; text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.fg-table td { padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,.06); vertical-align: top; }
+.fg-table tr:last-child td { border-bottom: 0; }
+.fg-table tbody tr:hover td { background: rgba(139,124,255,.07); }
 .fg-table td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.fg-table td.mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; word-break: break-all; }
+.fg-table td.mono { font-family: var(--mono); word-break: break-all; }
 .fg-note { color: var(--dim); font-size: 11px; }
 .fg-warnings { margin: 4px 0 0; padding-left: 18px; color: var(--muted); font-size: 11px; }
 .fg-warnings li { margin: 3px 0; }
 .fg-controls[hidden] { display: none; }
-@media (max-width: 1100px) {
-  .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .coverage-banner { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* ---------- 告警与边界 ---------- */
+.notes { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.notes h3 { margin: 0 0 8px; font-size: 13px; color: var(--muted); font-weight: 650; letter-spacing: .02em; }
+.notes ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 12.5px; line-height: 1.7; }
+.notes li { margin: 4px 0; }
+.notes .warn li { color: #ffd28a; }
+
+/* ---------- 页脚 ---------- */
+.report-foot {
+  margin-top: 40px; padding: 26px 0 8px; border-top: 1px solid var(--line);
+  color: var(--dim); font-size: 11.5px;
+}
+.report-foot .foot-row { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; }
+.report-foot code { color: var(--muted); font: 11px var(--mono); word-break: break-all; }
+
+/* ---------- tooltip ---------- */
+#tooltip {
+  position: fixed; z-index: 99; display: none; max-width: 440px;
+  background: rgba(8,9,15,.97); border: 1px solid rgba(255,255,255,.14); border-radius: 11px;
+  padding: 9px 12px; color: var(--text); font-size: 12px;
+  box-shadow: 0 20px 48px -12px rgba(0,0,0,.85); pointer-events: none;
+}
+#tooltip b { color: #fff; }
+#tooltip .muted { color: var(--muted); }
+#tooltip .tip-meta {
+  display: flex; flex-wrap: wrap; gap: 3px 10px; margin-top: 7px; padding-top: 6px;
+  border-top: 1px solid rgba(255,255,255,.1); color: var(--muted); font: 9.5px var(--mono);
+}
+#tooltip .tip-conf-exact { color: var(--green); }
+#tooltip .tip-conf-inferred { color: var(--amber); }
+#tooltip .tip-conf-partial { color: var(--violet); }
+#tooltip .tip-conf-unknown { color: var(--muted); }
+
+/* ---------- 响应式 ---------- */
+@media (max-width: 1180px) {
   .grid2 { grid-template-columns: 1fr; }
   .views-v2-grid { grid-template-columns: 1fr; }
+  .nav-links a { padding: 7px 8px; font-size: 12.5px; }
+}
+@media (max-width: 980px) {
+  .nav-links { display: none; }
+  .nav-toggle { display: inline-flex; }
+  .nav.mobile-open .nav-links {
+    display: flex; position: absolute; left: 0; right: 0; top: 62px; flex-direction: column;
+    align-items: stretch; padding: 10px 18px 16px; background: rgba(5,6,11,.98);
+    border-bottom: 1px solid var(--line); gap: 2px;
+  }
+  .nav.mobile-open .nav-links a { padding: 11px 12px; }
+  .nav.mobile-open .nav-links a.nav-hidden { display: block; }
+  .panel { padding: 18px 16px 18px; border-radius: 16px; }
 }
 @media (max-width: 700px) {
-  .page { padding: 14px 12px 30px; }
+  .page { padding: 0 14px 40px; }
+  .nav { margin: 0 -14px; }
+  .nav-inner { padding: 0 14px; gap: 8px; }
+  .brand .ver { display: none; }
+  .nav-right .btn-ghost { display: none; }
+  .run-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .coverage-banner { grid-template-columns: 1fr; }
   .panel-head { display: block; }
-  .controls { justify-content: flex-start; margin-top: 8px; }
+  .controls { justify-content: flex-start; margin-top: 10px; }
+  .metrics-hook-doc { overflow-x: auto; }
+  .v2-chart { overflow-x: auto; }
   .bar-row { grid-template-columns: 20px minmax(0, 1fr); }
   .bar-stats { grid-column: 2; text-align: left; }
   .cohort-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -341,51 +587,112 @@ footer { color: var(--dim); font-size: 11px; margin-top: 20px; border-top: 1px s
   .metrics-toolbar { align-items: stretch; }
   .metrics-search { flex-basis: 100%; max-width: none; }
   .metrics-visible-count { margin-left: 0; }
-  .metrics-scale { justify-content: flex-start; flex-wrap: wrap; }
+  .metrics-scale { justify-content: flex-start; }
   .metrics-detail-head { display: block; }
   .metrics-detail-legend { max-width: none; justify-content: flex-start; margin-top: 6px; }
   .notes { grid-template-columns: 1fr; }
-  .views-v2-grid { grid-template-columns: 1fr; }
   .v2-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .v2-spark-grid { grid-template-columns: 1fr; }
   .fg-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .fg-legend { gap: 5px; }
+  h1 { font-size: 26px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .eyebrow .dot { animation: none; }
+  * { transition: none !important; }
+}
+
+/* ---------- 打印 ---------- */
+@media print {
+  :root { --bg: #fff; --text: #111; --muted: #444; --dim: #666; --line: #ddd; --line-2: #bbb; }
+  html { scroll-behavior: auto; }
+  body { background: #fff; color: #111; font-size: 11pt; }
+  .bg-fx, .nav, .controls, .report-nav, .metrics-toolbar, .fg-legend, .nav-toggle { display: none !important; }
+  .page { max-width: none; padding: 0; }
+  .panel, .view-v2-card, .metrics-section, .metrics-panel, .kpi, .coverage-card, .meta-tile {
+    background: #fff !important; box-shadow: none !important; border-color: #ccc !important;
+    break-inside: avoid; page-break-inside: avoid;
+  }
+  .panel::after { display: none; }
+  .chart-note { background: #f6f7fa !important; color: #333; }
+  .chart-note b { color: #0b6e86; }
+  h1 { font-size: 22pt; }
+  h2 { font-size: 14pt; }
+  a { text-decoration: underline; }
+  .scroll, .fg-scroll, .metrics-stats-scroll { max-height: none; overflow: visible; }
+  .metrics-panel-detail[hidden] { display: none !important; }
 }
 </style>
 </head>
 <body class="__BODY_CLASS__">
+<div class="bg-fx" aria-hidden="true"></div>
 <div class="page">
-  <header>
-    <div class="eyebrow">cann-ebpf · read-only performance report</div>
-    <h1>__TITLE__</h1>
-    <div class="meta" id="runMeta"></div>
-  </header>
-
-  <nav class="report-nav" id="reportNav" aria-label="报告导航">
-    <a href="#viewsV2Panel" class="trace-only">生产视图（4）</a>
-    <a href="#metricsPanel">指标矩阵</a>
-    <a href="#flamegraphPanel" id="flamegraphNavLink" hidden>内核栈火焰图</a>
+  <nav class="nav" id="nav" aria-label="报告导航">
+    <div class="nav-inner">
+      <a class="brand" href="#top" aria-label="回到报告顶部">
+        <span class="mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" fill="none">
+            <rect x="1" y="1" width="30" height="30" rx="9" stroke="rgba(255,255,255,.16)" />
+            <path d="M6.5 19.5l4.2-8.4 4.9 10.2 4.2-7.4 5.2 5.1" stroke="url(#g1)" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="25.4" cy="9" r="2.1" fill="#43e0a0" />
+            <defs><linearGradient id="g1" x1="6" y1="20" x2="26" y2="10" gradientUnits="userSpaceOnUse"><stop stop-color="#8b7cff" /><stop offset="1" stop-color="#2ad4f0" /></linearGradient></defs>
+          </svg>
+        </span>
+        <span class="name">cann<em>-ebpf</em></span>
+        <span class="ver">report</span>
+      </a>
+      <div class="nav-links" id="navLinks">
+        <a href="#viewsV2Panel" class="trace-only">生产视图</a>
+        <a href="#metricsPanel">指标矩阵</a>
+        <a href="#flamegraphPanel" id="flamegraphNavLink" hidden>内核栈火焰图</a>
+      </div>
+      <div class="nav-right">
+        <a class="btn btn-ghost" href="#runMeta">运行信息</a>
+        <button class="btn btn-primary" id="printBtn" type="button" title="使用浏览器打印或另存为 PDF">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6z"/></svg>
+          打印 / PDF
+        </button>
+        <button class="nav-toggle" id="navToggle" type="button" aria-label="打开导航" aria-expanded="false">☰</button>
+      </div>
+    </div>
   </nav>
 
-  <section class="kpis" id="kpis"></section>
+  <header class="report-head" id="top">
+    <span class="eyebrow"><span class="dot" aria-hidden="true"></span>cann-ebpf · read-only performance report</span>
+    <h1>__TITLE__</h1>
+    <p class="lede">一次真实采集的静态分析结果：主机侧 CANN 调用、off-CPU、内核栈、设备与链路指标、驱动层与推理服务指标。
+      本文件自包含，不依赖网络，可直接归档、离线打开；每张图下方写明“怎么看”，以及它测不到什么。</p>
+    <div class="run-meta" id="runMeta" aria-label="本次运行信息"></div>
+    <div class="run-raw" id="runMetaRaw"></div>
+  </header>
+
+  <section class="kpis" id="kpis" aria-label="关键指标"></section>
 
   <section class="coverage-banner" id="coverageBanner" aria-label="证据覆盖"></section>
 
+  <nav class="report-nav" id="reportNav" aria-label="章节跳转">
+    <a href="#viewsV2Panel" class="trace-only">生产视图</a>
+    <a href="#flamegraphPanel" id="flamegraphJumpLink" hidden>内核栈火焰图</a>
+    <a href="#timelinePanel" class="trace-only">线程时间轴</a>
+    <a href="#notesPanel">告警与边界</a>
+    <a href="#metricsPanel">指标矩阵</a>
+  </nav>
+
   <section class="panel trace-only" id="viewsV2Panel">
-    <div class="panel-head">
-      <div>
-        <h2>host 观测视图</h2>
-        <p>host 时间线、off-CPU、算子占比和服务拓扑；指标按实际采集结果绘制。</p>
-      </div>
+    <div class="sec-head">
+      <span class="sec-label">Production views</span>
+      <h2>主机侧观测视图</h2>
+      <p class="sec-desc">时间线、off-CPU、算子占比和服务拓扑；指标按实际采集结果绘制，缺失时显式标注 unavailable 而不是画空图。</p>
     </div>
     <div class="views-v2-grid" id="viewsV2Grid"></div>
   </section>
 
   <section class="panel" id="flamegraphPanel" hidden>
     <div class="panel-head">
-      <div>
+      <div class="sec-head">
+        <span class="sec-label">Kernel stacks · perf_event</span>
         <h2>内核栈火焰图</h2>
-        <p>横轴是样本数，纵轴是栈深度；点击方块缩放，搜索函数/模块。仅 host kernel stacks，不代表 NPU 算子执行时间；NPU 帧占比按帧样本加权，不是栈命中率。</p>
+        <p class="sec-desc">横轴是样本数，纵轴是栈深度；点击方块缩放，搜索函数/模块。仅 host kernel stacks，不代表 NPU 算子执行时间；NPU 帧占比按帧样本加权，不是栈命中率。</p>
       </div>
       <div class="controls fg-controls">
         <label>搜索 <input id="fgSearch" type="search" placeholder="函数 / 模块" autocomplete="off"></label>
@@ -405,9 +712,10 @@ footer { color: var(--dim); font-size: 11px; margin-top: 20px; border-top: 1px s
   <div class="trace-only">
   <section class="panel" id="timelinePanel">
     <div class="panel-head">
-      <div>
+      <div class="sec-head">
+        <span class="sec-label">Host spans · uprobe</span>
         <h2>线程时间轴</h2>
-        <p>按 TID 分泳道；下方是匹配到的设备 stream。滚轮缩放到毫秒级后显示单个 span。</p>
+        <p class="sec-desc">按 TID 分泳道；下方是匹配到的设备 stream。滚轮缩放到毫秒级后显示单个 span。</p>
       </div>
       <div class="controls">
         <label>最小显示 <input id="minDur" type="number" step="0.01" min="0"> ms</label>
@@ -422,11 +730,12 @@ footer { color: var(--dim); font-size: 11px; margin-top: 20px; border-top: 1px s
 
   <section class="panel">
     <div class="panel-head">
-      <div>
+      <div class="sec-head">
+        <span class="sec-label">Latency · scatter</span>
         <h2>延迟散点</h2>
-        <p>横轴是发生时间，纵轴是耗时（对数）。长尾、周期性和偶发慢调用会比火焰图更显眼。</p>
+        <p class="sec-desc">横轴是发生时间，纵轴是耗时（对数）。长尾、周期性和偶发慢调用会比火焰图更显眼。</p>
       </div>
-      <div class="legend"><span><i style="background:#ff6b6b"></i>sync</span><span><i style="background:#2ec4b6"></i>memory</span><span><i style="background:#7f8fa6"></i>handle</span><span><i style="background:#ffd166"></i>event</span><span><i style="background:#4cc9f0"></i>submit</span><span><i style="background:#b388ff"></i>hccl</span></div>
+      <div class="legend"><span><i style="background:#ff7a9c"></i>sync</span><span><i style="background:#43e0a0"></i>memory</span><span><i style="background:#a9b2c7"></i>handle</span><span><i style="background:#ffc760"></i>event</span><span><i style="background:#2ad4f0"></i>submit</span><span><i style="background:#8b7cff"></i>hccl</span></div>
     </div>
     <canvas id="scatter"></canvas>
     <div class="chart-note"><b>怎么看：</b>每个点是一次调用，越靠上越慢。同一时间竖线密集=突发；周期性尖刺=定时任务/轮询；长期高位=该函数本身慢。</div>
@@ -435,9 +744,10 @@ footer { color: var(--dim); font-size: 11px; margin-top: 20px; border-top: 1px s
   <div class="grid2">
     <section class="panel">
       <div class="panel-head">
-        <div>
+        <div class="sec-head">
+          <span class="sec-label">Latency · heatmap</span>
           <h2>时间热力图</h2>
-          <p>横轴时间桶，纵轴 TID 或函数；颜色=该桶的 p95 或慢调用次数。</p>
+          <p class="sec-desc">横轴时间桶，纵轴 TID 或函数；颜色=该桶的 p95 或慢调用次数。</p>
         </div>
         <div class="controls">
           <label>指标 <select id="heatMetric"><option value="p95">p95 耗时</option><option value="slow">慢调用数</option></select></label>
@@ -448,9 +758,10 @@ footer { color: var(--dim); font-size: 11px; margin-top: 20px; border-top: 1px s
     </section>
     <section class="panel">
       <div class="panel-head">
-        <div>
+        <div class="sec-head">
+          <span class="sec-label">Top functions</span>
           <h2>TopN 函数</h2>
-          <p>按总耗时排序；条形长度=总耗时，右侧是 p95、max 和慢调用次数。</p>
+          <p class="sec-desc">按总耗时排序；条形长度=总耗时，右侧是 p95、max 和慢调用次数。</p>
         </div>
       </div>
       <div id="topn"></div>
@@ -460,14 +771,15 @@ footer { color: var(--dim); font-size: 11px; margin-top: 20px; border-top: 1px s
 
   <section class="panel" id="latencyHeatmapPanel">
     <div class="panel-head">
-      <div>
+      <div class="sec-head">
+        <span class="sec-label">Latency distribution</span>
         <h2>延迟热图</h2>
-        <p>横轴时间桶，纵轴对数延迟桶，颜色=调用次数；叠加 p50 / p95 / p99 分位线，用于识别长尾、双峰和周期性尖刺。</p>
+        <p class="sec-desc">横轴时间桶，纵轴对数延迟桶，颜色=调用次数；叠加 p50 / p95 / p99 分位线，用于识别长尾、双峰和周期性尖刺。</p>
       </div>
       <div class="legend">
-        <span><i style="background:#2ec4b6"></i>p50</span>
-        <span><i style="background:#ffb703"></i>p95</span>
-        <span><i style="background:#ff6b6b"></i>p99</span>
+        <span><i style="background:#43e0a0"></i>p50</span>
+        <span><i style="background:#ffc760"></i>p95</span>
+        <span><i style="background:#ff7a9c"></i>p99</span>
         <span class="heat-legend"><span>低</span><i></i><span>高</span></span>
       </div>
     </div>
@@ -479,9 +791,10 @@ footer { color: var(--dim); font-size: 11px; margin-top: 20px; border-top: 1px s
   <div class="grid2">
     <section class="panel" id="subsecondHeatmapPanel">
       <div class="panel-head">
-        <div>
+        <div class="sec-head">
+          <span class="sec-label">Periodicity</span>
           <h2>次秒偏移热图</h2>
-          <p>横轴时间桶，纵轴是事件在秒内的位置；纵轴不是请求延迟，用来发现每秒/每分钟周期性抖动。</p>
+          <p class="sec-desc">横轴时间桶，纵轴是事件在秒内的位置；纵轴不是请求延迟，用来发现每秒/每分钟周期性抖动。</p>
         </div>
         <div class="heat-legend"><span>低</span><i></i><span>高</span></div>
       </div>
@@ -491,14 +804,15 @@ footer { color: var(--dim); font-size: 11px; margin-top: 20px; border-top: 1px s
     </section>
     <section class="panel" id="aggregateBandsPanel">
       <div class="panel-head">
-        <div>
+        <div class="sec-head">
+          <span class="sec-label">Percentile bands</span>
           <h2>函数分位带</h2>
-          <p>每个函数一行；p50 实线、p95 阴影、p99 虚线，共享时间轴。这里展示的是函数级聚合，不是调用栈火焰图。</p>
+          <p class="sec-desc">每个函数一行；p50 实线、p95 阴影、p99 虚线，共享时间轴。这里展示的是函数级聚合，不是调用栈火焰图。</p>
         </div>
         <div class="legend">
-          <span><i style="background:#2ec4b6"></i>p50</span>
-          <span><i style="background:#ffb703;opacity:.55"></i>p95 阴影</span>
-          <span><i style="background:#ff6b6b"></i>p99 虚线</span>
+          <span><i style="background:#43e0a0"></i>p50</span>
+          <span><i style="background:#ffc760;opacity:.55"></i>p95 阴影</span>
+          <span><i style="background:#ff7a9c"></i>p99 虚线</span>
         </div>
       </div>
       <div class="scroll"><canvas id="aggregateBands"></canvas></div>
@@ -509,9 +823,10 @@ footer { color: var(--dim); font-size: 11px; margin-top: 20px; border-top: 1px s
 
   <section class="panel" id="cohortPanel">
     <div class="panel-head">
-      <div>
+      <div class="sec-head">
+        <span class="sec-label">Tail cohort</span>
         <h2>尾 cohort 对比</h2>
-        <p>慢尾（duration ≥ p99）与典型样本（p45–p55）的函数/类别占比、off-CPU 与 futex 均值对比；占比是 cohort 内占比，不是全量占比。</p>
+        <p class="sec-desc">慢尾（duration ≥ p99）与典型样本（p45–p55）的函数/类别占比、off-CPU 与 futex 均值对比；占比是 cohort 内占比，不是全量占比。</p>
       </div>
     </div>
     <div id="cohort"></div>
@@ -521,12 +836,13 @@ footer { color: var(--dim); font-size: 11px; margin-top: 20px; border-top: 1px s
 
   <section class="panel" id="metricsPanel">
     <div class="panel-head">
-      <div>
+      <div class="sec-head">
+        <span class="sec-label">Metrics · DCMI / HCCS / driver / procfs</span>
         <h2>指标矩阵 · 按来源与语义子类独立展示</h2>
-        <p>按“来源 + 指标名 + 单位”归并为组，先按 DCMI、HCCS、驱动 hook、进程、Orinfer、主机分来源，再在每个来源内部按语义拆成独立子矩阵（例如 DCMI 拆为利用率/频率、HBM/温度/功耗、ECC/PCIe/健康）。每个子类各有自己的矩阵、选中行和详情曲线，不再用 tab 切换，也不把不同量纲的指标堆在同一张图里。矩阵每行显示 p50 实线、p25–p75 带和 p95 虚线，纵轴使用组内 median/MAD 的 robust z（clamp ±3σ），并在行左侧标注实际 min–max 与样本数；counter 自动转为 Δ/s，n&lt;10 仅画散点。悬停任一子矩阵时，所有子矩阵共享同一时间点的十字线。</p>
+        <p class="sec-desc">按“来源 + 指标名 + 单位”归并为组，先按 DCMI、HCCS、驱动 hook、进程、Orinfer、主机分来源，再在每个来源内部按语义拆成独立子矩阵（例如 DCMI 拆为利用率/频率、HBM/温度/功耗、ECC/PCIe/健康）。每个子类各有自己的矩阵、选中行和详情曲线，不再用 tab 切换，也不把不同量纲的指标堆在同一张图里。矩阵每行显示 p50 实线、p25–p75 带和 p95 虚线，纵轴使用组内 median/MAD 的 robust z（clamp ±3σ），并在行左侧标注实际 min–max 与样本数；counter 自动转为 Δ/s，n&lt;10 仅画散点。悬停任一子矩阵时，所有子矩阵共享同一时间点的十字线。</p>
       </div>
     </div>
-    <div class="hint" id="metricsMeta"></div>
+    <div class="metrics-meta-list" id="metricsMeta"></div>
     <div id="metricsSmallMultiples"></div>
     <div class="metrics-stats" id="metricsStats" aria-live="polite">
       <div class="metrics-stats-head">
@@ -554,12 +870,28 @@ footer { color: var(--dim); font-size: 11px; margin-top: 20px; border-top: 1px s
     <div class="chart-note"><b>怎么看：</b>每个语义子类一张独立矩阵，每行一个指标组：p50 实线、p25–p75 带、p95 虚线；纵轴是组内 robust z，左侧标实际 min–max 和 n。counter 自动显示 Δ/s；悬停任一子矩阵可沿同一时间点对照所有类别与子类。</div>
   </section>
 
+  <section class="panel" id="metricsArchivePanel">
+    <div class="panel-head">
+      <div class="sec-head">
+        <span class="sec-label">Metric archive</span>
+        <h2>指标档案 · 全部指标组的数值</h2>
+        <p class="sec-desc">把本次报告嵌入的全部指标组列成一张表：当前值、均值、p95、最大值，counter 另给窗口增量。矩阵用来看形状和拐点，这里用来看具体数值。</p>
+      </div>
+      <div class="sec-head" style="max-width:none;text-align:right">
+        <span class="metrics-stats-meta" id="metricsArchiveMeta"></span>
+      </div>
+    </div>
+    <div id="metricsArchive"></div>
+    <div class="chart-note"><b>怎么看：</b>先按来源对一遍数量（DCMI / HCCS / 驱动 / 进程 / Orinfer / 主机），再找“当前值明显偏离均值或 p95”的行；counter 行看窗口增量而不是绝对值。单位以采集器上报为准，同一指标在不同版本间可能改单位。</div>
+  </section>
+
   <div class="grid2">
     <section class="panel" id="cdfPanel">
       <div class="panel-head">
-        <div>
+        <div class="sec-head">
+          <span class="sec-label">Cumulative distribution</span>
           <h2>延迟 CDF</h2>
-          <p>横轴耗时（对数），纵轴累计占比；p95/p99 的位置直接反映尾延迟。</p>
+          <p class="sec-desc">横轴耗时（对数），纵轴累计占比；p95/p99 的位置直接反映尾延迟。</p>
         </div>
       </div>
       <canvas id="cdf"></canvas>
@@ -567,11 +899,12 @@ footer { color: var(--dim); font-size: 11px; margin-top: 20px; border-top: 1px s
     </section>
     <section class="panel" id="quadrantPanel" style="display:none">
       <div class="panel-head">
-        <div>
+        <div class="sec-head">
+          <span class="sec-label">Device quadrant</span>
           <h2>设备四象限</h2>
-          <p>每个点是一条匹配的 host span；右上=device_bound，左上=launch_starvation。</p>
+          <p class="sec-desc">每个点是一条匹配的 host span；右上=device_bound，左上=launch_starvation。</p>
         </div>
-        <div class="legend"><span><i style="background:#ff6b6b"></i>device_bound</span><span><i style="background:#ffb703"></i>launch_starvation</span><span><i style="background:#4895ef"></i>other</span></div>
+        <div class="legend"><span><i style="background:#ff7a9c"></i>device_bound</span><span><i style="background:#ffc760"></i>launch_starvation</span><span><i style="background:#62a8ff"></i>other</span></div>
       </div>
       <canvas id="quadrant"></canvas>
       <div class="empty" id="quadrantEmpty" style="display:none">没有匹配的设备 host span。</div>
@@ -580,17 +913,23 @@ footer { color: var(--dim); font-size: 11px; margin-top: 20px; border-top: 1px s
 
   <section class="panel" id="busyPanel" style="display:none">
     <div class="panel-head">
-      <div>
+      <div class="sec-head">
+        <span class="sec-label">Device busy</span>
         <h2>设备忙率</h2>
-        <p>仅统计与 host span 匹配到的设备区间；busy 是区间并集，kernel/memcpy/HCCL 是区间时长之和。</p>
+        <p class="sec-desc">仅统计与 host span 匹配到的设备区间；busy 是区间并集，kernel/memcpy/HCCL 是区间时长之和。</p>
       </div>
-      <div class="legend"><span><i style="background:#ff6b6b"></i>busy</span><span><i style="background:#ffb703"></i>kernel</span><span><i style="background:#4cc9f0"></i>memcpy</span><span><i style="background:#b388ff"></i>HCCL</span></div>
+      <div class="legend"><span><i style="background:#ff7a9c"></i>busy</span><span><i style="background:#ffc760"></i>kernel</span><span><i style="background:#2ad4f0"></i>memcpy</span><span><i style="background:#8b7cff"></i>HCCL</span></div>
     </div>
     <canvas id="busy"></canvas>
     <div class="empty" id="busyEmpty" style="display:none">没有匹配到的设备区间。</div>
   </section>
 
   <section class="panel" id="notesPanel" style="display:none">
+    <div class="sec-head">
+      <span class="sec-label">Warnings &amp; boundaries</span>
+      <h2>采集告警与边界</h2>
+      <p class="sec-desc">这些内容由采集器写入报告数据，属于“不能外推”的部分；跨机对比、跨版本对比前请先读这里。</p>
+    </div>
     <div class="notes">
       <div class="warn">
         <h3>采集告警</h3>
@@ -603,17 +942,17 @@ footer { color: var(--dim); font-size: 11px; margin-top: 20px; border-top: 1px s
     </div>
   </section>
 
-  <footer id="footer"></footer>
+  <footer class="report-foot" id="footer"></footer>
 </div>
 <div id="tooltip"></div>
 <script>
 const DATA = __DATA__;
 const $ = (selector) => document.querySelector(selector);
 const CAT_COLORS = {
-  sync: '#ff6b6b', memory: '#2ec4b6', handle: '#7f8fa6', event: '#ffd166',
-  submit: '#4cc9f0', hccl: '#b388ff', batch: '#f4a261', other: '#94a3b8'
+  sync: '#ff7a9c', memory: '#43e0a0', handle: '#a9b2c7', event: '#ffc760',
+  submit: '#2ad4f0', hccl: '#8b7cff', batch: '#ffa26b', other: '#99a2b7'
 };
-const KIND_COLORS = { KERNEL: '#ff6b6b', MEMCPY: '#4cc9f0', HCCL: '#b388ff', API: '#94a3b8' };
+const KIND_COLORS = { KERNEL: '#ff7a9c', MEMCPY: '#2ad4f0', HCCL: '#8b7cff', API: '#99a2b7' };
 const VIEWS = (DATA && DATA.views) ? DATA.views : {};
 const VIEWS_V2 = (DATA && DATA.views_v2) ? DATA.views_v2 : {};
 const VIEWS_V2_LABELS = [
@@ -622,12 +961,13 @@ const VIEWS_V2_LABELS = [
   ['service_topology', '服务拓扑']
 ];
 const METRICS = (DATA && DATA.metrics) ? DATA.metrics : null;
+const rawPidCount = (DATA && DATA.device && Array.isArray(DATA.device.rows)) ? DATA.device.rows.length : 0;
 const FLAMEGRAPH = (DATA && DATA.flamegraph) ? DATA.flamegraph : null;
 const FG_COLORS = Object.assign({}, CAT_COLORS, {
-  all: '#1b2a44', app: '#7f8fa6', io: '#4895ef', vfs: '#5aa9ff', block: '#3d7bd9',
-  dma: '#2ec4b6', net: '#06d6a0', network: '#06d6a0', scheduler: '#ffd166',
-  sched: '#ffd166', npu: '#ff6b6b', hccl: '#b388ff', sample: '#94a3b8',
-  unknown: '#64748b', other: '#94a3b8'
+  all: '#16223c', app: '#a9b2c7', io: '#62a8ff', vfs: '#62c8ff', block: '#4d8ce0',
+  dma: '#43e0a0', net: '#2ad4f0', network: '#2ad4f0', scheduler: '#ffc760',
+  sched: '#ffc760', npu: '#ff7a9c', hccl: '#8b7cff', sample: '#b3bbcd',
+  unknown: '#7c8398', other: '#99a2b7'
 });
 
 function esc(value) {
@@ -750,8 +1090,8 @@ function logTicks(min, max) {
 function drawTimeGrid(ctx, left, top, width, height, start, end, count) {
   const ticks = timeTicks(start, end, count);
   ctx.save();
-  ctx.strokeStyle = 'rgba(52,78,113,.42)';
-  ctx.fillStyle = '#7890ae';
+  ctx.strokeStyle = 'rgba(255,255,255,.08)';
+  ctx.fillStyle = '#6a7286';
   ctx.lineWidth = 1;
   ctx.font = '10px ui-monospace, SFMono-Regular, Consolas, monospace';
   for (const value of ticks) {
@@ -769,13 +1109,37 @@ function drawTimeGrid(ctx, left, top, width, height, start, end, count) {
 
 function renderMeta() {
   const r = DATA.run || {};
-  const bits = [];
-  if (r.run_id) bits.push('run_id ' + r.run_id);
-  if (r.profile) bits.push('profile ' + r.profile);
-  if (r.host) bits.push('host ' + r.host);
-  if (r.status) bits.push('status ' + r.status);
-  bits.push('window ' + fmtTime(DATA.window.duration_ms));
-  $('#runMeta').textContent = bits.join(' · ');
+  const window = DATA.window || {};
+  const summary = DATA.summary || {};
+  const metrics = METRICS || {};
+  const flame = FLAMEGRAPH || {};
+  const tiles = [];
+  if (r.run_id) tiles.push(['run id', r.run_id]);
+  if (r.profile) tiles.push(['profile', r.profile]);
+  if (r.host) tiles.push(['host', r.host]);
+  if (r.kernel) tiles.push(['kernel', r.kernel]);
+  if (r.tool_version) tiles.push(['tool', r.tool_version]);
+  if (r.status) tiles.push(['status', r.status]);
+  tiles.push(['window', fmtTime(window.duration_ms)]);
+  if (summary.spans) tiles.push(['spans / dropped', fmtCount(summary.spans) + ' / ' + fmtCount(summary.dropped_events)]);
+  if (summary.tids) tiles.push(['tid / pid', fmtCount(summary.tids) + ' / ' + fmtCount(summary.pids)]);
+  if (summary.trace_spans) tiles.push(['trace spans', fmtCount(summary.trace_spans)]);
+  if (metrics.available && Array.isArray(metrics.series)) tiles.push(['metric series', fmtCount(metrics.rendered_series || metrics.series.length) + ' / ' + fmtCount(metrics.eligible_series || metrics.series.length)]);
+  if (flame.meta && flame.meta.samples) tiles.push(['stack samples', fmtCount(flame.meta.samples)]);
+  const host = $('#runMeta');
+  if (host) host.innerHTML = tiles.map((tile) => '<div class="meta-tile"><div class="mk">' + esc(tile[0]) +
+    '</div><div class="mv" title="' + esc(tile[1]) + '">' + esc(tile[1]) + '</div></div>').join('');
+  const raw = document.getElementById('runMetaRaw');
+  if (raw) {
+    const bits = [];
+    if (r.target_pids && r.target_pids.length) bits.push('target pids <b>' + esc(r.target_pids.join(', ')) + '</b>');
+    if (rawPidCount) bits.push('device rows <b>' + fmtCount(rawPidCount) + '</b>');
+    bits.push('schema <b>' + esc(DATA.schema || '--') + '</b>');
+    if (DATA.generated_at) bits.push('generated <b>' + esc(DATA.generated_at) + '</b>');
+    if (DATA.input) bits.push('input <b>' + esc(DATA.input) + '</b>');
+    if (window.duration_ms) bits.push('window ms <b>' + esc(window.duration_ms.toFixed(3)) + '</b>');
+    raw.innerHTML = bits.join(' &middot; ');
+  }
 }
 
 function renderKPIs() {
@@ -933,7 +1297,7 @@ function drawTimeline() {
   }
   if (!rows.length) {
     const { ctx } = fitCanvas(canvas, 120);
-    ctx.fillStyle = '#7890ae';
+    ctx.fillStyle = '#6a7286';
     ctx.font = '12px "Microsoft YaHei", Arial, sans-serif';
     ctx.fillText('当前视图没有可见 span。请降低“最小显示”或点击“全窗口”。', 12, 60);
     timeline.rows = [];
@@ -956,7 +1320,7 @@ function drawTimeline() {
   ctx.save();
   ctx.font = '10px ui-monospace, SFMono-Regular, Consolas, monospace';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#7890ae';
+  ctx.fillStyle = '#6a7286';
   ctx.fillText('TID / stream', 4, top - 8);
   drawTimeGrid(ctx, labelW, top, plotW, plotH, viewStart, viewEnd, 7);
 
@@ -1018,7 +1382,7 @@ function drawTimeline() {
         const end = Math.min(labelW + plotW, rawX + rawW);
         const w = Math.max(1, end - x);
         if (end <= labelW || x >= labelW + plotW) continue;
-        const color = row.kind === 'device' ? (KIND_COLORS[item.k] || '#94a3b8') : catColor(item.c);
+        const color = row.kind === 'device' ? (KIND_COLORS[item.k] || '#99a2b7') : catColor(item.c);
         ctx.globalAlpha = item.d >= DATA.summary.slow_threshold_ms ? 0.95 : 0.78;
         ctx.fillStyle = color;
         ctx.fillRect(x, y + 3, w, rowH - 6);
@@ -1149,7 +1513,7 @@ function drawScatter() {
   const plotH = 300 - top - bottom;
   const spans = DATA.spans || [];
   if (!spans.length) {
-    ctx.fillStyle = '#7890ae';
+    ctx.fillStyle = '#6a7286';
     ctx.fillText('没有 span 数据。', 12, 60);
     return;
   }
@@ -1167,8 +1531,8 @@ function drawScatter() {
   const yFor = (us) => top + (logMax - Math.log10(Math.max(0.1, us))) / (logMax - logMin) * plotH;
   drawTimeGrid(ctx, left, top, plotW, plotH, 0, DATA.window.duration_ms, 7);
   ctx.save();
-  ctx.strokeStyle = 'rgba(52,78,113,.38)';
-  ctx.fillStyle = '#7890ae';
+  ctx.strokeStyle = 'rgba(255,255,255,.07)';
+  ctx.fillStyle = '#6a7286';
   ctx.font = '10px ui-monospace, SFMono-Regular, Consolas, monospace';
   for (const value of logTicks(Math.pow(10, logMin), Math.pow(10, logMax))) {
     const y = yFor(value);
@@ -1180,10 +1544,10 @@ function drawScatter() {
   if (thresholdUs >= Math.pow(10, logMin) && thresholdUs <= Math.pow(10, logMax)) {
     const y = yFor(thresholdUs);
     ctx.setLineDash([4, 4]);
-    ctx.strokeStyle = 'rgba(255,183,3,.75)';
+    ctx.strokeStyle = 'rgba(255,199,96,.8)';
     ctx.beginPath(); ctx.moveTo(left, y + 0.5); ctx.lineTo(left + plotW, y + 0.5); ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillStyle = '#ffb703';
+    ctx.fillStyle = '#ffc760';
     ctx.fillText('慢阈值 ' + fmtTime(DATA.summary.slow_threshold_ms), left + 4, y - 5);
   }
   scatterState.hits = [];
@@ -1239,7 +1603,7 @@ function drawHeatmap() {
   const columns = heat.columns || 0;
   if (!rows.length || !columns) {
     const { ctx } = fitCanvas(canvas, 140);
-    ctx.fillStyle = '#7890ae';
+    ctx.fillStyle = '#6a7286';
     ctx.fillText('没有热力图数据。', 12, 60);
     return;
   }
@@ -1274,7 +1638,7 @@ function drawHeatmap() {
   ctx.strokeStyle = '#2f4a70';
   ctx.strokeRect(left + 0.5, top + 0.5, plotW - 1, plotH - 1);
   drawTimeGrid(ctx, left, top, plotW, plotH, 0, DATA.window.duration_ms, 7);
-  ctx.fillStyle = '#7890ae';
+  ctx.fillStyle = '#6a7286';
   ctx.font = '10px ui-monospace, SFMono-Regular, Consolas, monospace';
   ctx.fillText(metric === 'p95' ? 'p95 耗时' : '慢调用数', 4, 8);
   ctx.restore();
@@ -1312,7 +1676,7 @@ function drawCDF() {
   const plotW = Math.max(80, width - left - right);
   const plotH = 240 - top - bottom;
   if (!points.length) {
-    ctx.fillStyle = '#7890ae';
+    ctx.fillStyle = '#6a7286';
     ctx.fillText('没有 CDF 数据。', 12, 60);
     return;
   }
@@ -1327,8 +1691,8 @@ function drawCDF() {
   const xFor = (d) => left + (Math.log10(Math.max(minD, d)) - logMin) / Math.max(0.0001, logMax - logMin) * plotW;
   const yFor = (p) => top + (100 - p) / 100 * plotH;
   ctx.save();
-  ctx.strokeStyle = 'rgba(52,78,113,.38)';
-  ctx.fillStyle = '#7890ae';
+  ctx.strokeStyle = 'rgba(255,255,255,.07)';
+  ctx.fillStyle = '#6a7286';
   ctx.font = '10px ui-monospace, SFMono-Regular, Consolas, monospace';
   for (const p of [0, 25, 50, 75, 100]) {
     const y = yFor(p);
@@ -1346,7 +1710,7 @@ function drawCDF() {
       lastLabelRight = x + tw / 2;
     }
   }
-  ctx.strokeStyle = '#4cc9f0';
+  ctx.strokeStyle = '#2ad4f0';
   ctx.lineWidth = 2;
   ctx.beginPath();
   points.forEach((point, index) => {
@@ -1356,9 +1720,9 @@ function drawCDF() {
   ctx.stroke();
   ctx.lineWidth = 1;
   const percentileItems = [
-    { label: 'p50', value: DATA.summary.p50_ms, color: '#2ec4b6' },
-    { label: 'p95', value: DATA.summary.p95_ms, color: '#ffb703' },
-    { label: 'p99', value: DATA.summary.p99_ms, color: '#ff6b6b' }
+    { label: 'p50', value: DATA.summary.p50_ms, color: '#43e0a0' },
+    { label: 'p95', value: DATA.summary.p95_ms, color: '#ffc760' },
+    { label: 'p99', value: DATA.summary.p99_ms, color: '#ff7a9c' }
   ];
   for (const item of percentileItems) {
     const x = xFor(item.value);
@@ -1383,11 +1747,11 @@ function drawCDF() {
 // ----------------------------- quadrant -----------------------------
 const quadrantState = { hits: [] };
 function verdictColor(value) {
-  if (value && value.indexOf('device_bound') >= 0) return '#ff6b6b';
-  if (value && value.indexOf('launch_starvation') >= 0) return '#ffb703';
-  if (value && value.indexOf('copy_bound') >= 0) return '#2ec4b6';
-  if (value && value.indexOf('communication_bound') >= 0) return '#b388ff';
-  return '#4895ef';
+  if (value && value.indexOf('device_bound') >= 0) return '#ff7a9c';
+  if (value && value.indexOf('launch_starvation') >= 0) return '#ffc760';
+  if (value && value.indexOf('copy_bound') >= 0) return '#43e0a0';
+  if (value && value.indexOf('communication_bound') >= 0) return '#8b7cff';
+  return '#62a8ff';
 }
 
 function drawQuadrant() {
@@ -1415,8 +1779,8 @@ function drawQuadrant() {
   const xFor = (d) => left + (Math.log10(Math.max(minD, d)) - logMin) / Math.max(0.0001, logMax - logMin) * plotW;
   const yFor = (p) => top + (100 - Math.max(0, Math.min(100, p))) / 100 * plotH;
   ctx.save();
-  ctx.strokeStyle = 'rgba(52,78,113,.38)';
-  ctx.fillStyle = '#7890ae';
+  ctx.strokeStyle = 'rgba(255,255,255,.07)';
+  ctx.fillStyle = '#6a7286';
   ctx.font = '10px ui-monospace, SFMono-Regular, Consolas, monospace';
   for (const p of [0, 25, 50, 75, 100]) {
     const y = yFor(p);
@@ -1495,8 +1859,8 @@ function drawBusy() {
   const xFor = (t) => left + (t / Math.max(0.001, DATA.window.duration_ms)) * plotW;
   const yFor = (value) => top + (100 - Math.max(0, Math.min(100, value))) / 100 * plotH;
   ctx.save();
-  ctx.strokeStyle = 'rgba(52,78,113,.38)';
-  ctx.fillStyle = '#7890ae';
+  ctx.strokeStyle = 'rgba(255,255,255,.07)';
+  ctx.fillStyle = '#6a7286';
   ctx.font = '10px ui-monospace, SFMono-Regular, Consolas, monospace';
   for (const value of [0, 25, 50, 75, 100]) {
     const y = yFor(value);
@@ -1514,10 +1878,10 @@ function drawBusy() {
   ctx.fillStyle = 'rgba(255,107,107,.14)';
   ctx.fill();
   const series = [
-    { key: 'busy', color: '#ff6b6b', width: 1.8 },
-    { key: 'kernel', color: '#ffb703', width: 1.1 },
-    { key: 'memcpy', color: '#4cc9f0', width: 1.1 },
-    { key: 'hccl', color: '#b388ff', width: 1.1 }
+    { key: 'busy', color: '#ff7a9c', width: 1.8 },
+    { key: 'kernel', color: '#ffc760', width: 1.1 },
+    { key: 'memcpy', color: '#2ad4f0', width: 1.1 },
+    { key: 'hccl', color: '#8b7cff', width: 1.1 }
   ];
   for (const item of series) {
     ctx.beginPath();
@@ -1653,12 +2017,12 @@ function drawLatencyHeatmap() {
     ctx.beginPath(); ctx.moveTo(left, y + 0.5); ctx.lineTo(left + plotW, y + 0.5); ctx.stroke();
   }
   const labelRows = [0, Math.floor(rows / 4), Math.floor(rows / 2), Math.floor(rows * 3 / 4), rows - 1];
-  ctx.fillStyle = '#7890ae';
+  ctx.fillStyle = '#6a7286';
   for (const row of labelRows) {
     const y = top + (rows - row - 0.5) * rowH;
     ctx.fillText(fmtTime(numeric(edges[row], 0)), 4, y);
   }
-  ctx.fillStyle = '#7890ae';
+  ctx.fillStyle = '#6a7286';
   ctx.fillText('延迟', 4, 8);
 
   const xFor = (index) => left + (index + 0.5) / columns * plotW;
@@ -1670,9 +2034,9 @@ function drawLatencyHeatmap() {
     const ratio = Math.max(0, Math.min(1, (Math.log(Math.max(low, ms)) - Math.log(low)) / (Math.log(high) - Math.log(low))));
     return top + (rows - row - 1) * rowH + rowH - ratio * rowH;
   };
-  drawLineValues(ctx, view.p50, xFor, yFor, '#2ec4b6', [], 1.8);
-  drawLineValues(ctx, view.p95, xFor, yFor, '#ffb703', [], 1.8);
-  drawLineValues(ctx, view.p99, xFor, yFor, '#ff6b6b', [5, 4], 1.6);
+  drawLineValues(ctx, view.p50, xFor, yFor, '#43e0a0', [], 1.8);
+  drawLineValues(ctx, view.p95, xFor, yFor, '#ffc760', [], 1.8);
+  drawLineValues(ctx, view.p99, xFor, yFor, '#ff7a9c', [5, 4], 1.6);
   ctx.strokeStyle = '#2f4a70';
   ctx.strokeRect(left + 0.5, top + 0.5, plotW - 1, plotH - 1);
   ctx.restore();
@@ -1729,7 +2093,7 @@ function drawSubsecondHeatmap() {
       ctx.fillRect(left + column / columns * plotW + 0.5, y + 0.5, Math.max(1, plotW / columns - 1), Math.max(1, rowH - 1));
     }
   }
-  ctx.fillStyle = '#7890ae';
+  ctx.fillStyle = '#6a7286';
   ctx.font = '10px ui-monospace, SFMono-Regular, Consolas, monospace';
   ctx.textBaseline = 'middle';
   const totalOffset = numeric(view.offset_ms, 1000 / rows) * rows;
@@ -1856,9 +2220,9 @@ function drawAggregateBands() {
       segment.push({ x: xFor(column), lower: yFor(Math.min(lower, upper), rowTop), upper: yFor(Math.max(lower, upper), rowTop) });
     }
     flush();
-    drawLineValues(ctx, p50, xFor, (value) => yFor(value, rowTop), '#2ec4b6', [], 1.5);
+    drawLineValues(ctx, p50, xFor, (value) => yFor(value, rowTop), '#43e0a0', [], 1.5);
     drawLineValues(ctx, p95, xFor, (value) => yFor(value, rowTop), 'rgba(255,183,3,.72)', [], 1.0);
-    drawLineValues(ctx, p99, xFor, (value) => yFor(value, rowTop), '#ff6b6b', [4, 3], 1.2);
+    drawLineValues(ctx, p99, xFor, (value) => yFor(value, rowTop), '#ff7a9c', [4, 3], 1.2);
   }
   ctx.strokeStyle = '#2f4a70';
   ctx.strokeRect(left + 0.5, top + 0.5, plotW - 1, plotH - 1);
@@ -1914,7 +2278,7 @@ function renderTailCohort() {
     const delta = numeric(row.delta_pct, 0);
     const deltaClass = delta > 0.0001 ? 'up' : (delta < -0.0001 ? 'down' : '');
     const deltaText = (delta > 0 ? '+' : '') + delta.toFixed(1) + ' pp';
-    const kindColor = row.kind === 'category' ? '#b388ff' : (row.kind === 'wait' ? '#ffb703' : '#4cc9f0');
+    const kindColor = row.kind === 'category' ? '#8b7cff' : (row.kind === 'wait' ? '#ffc760' : '#2ad4f0');
     return '<div class="cohort-row">' +
       '<div class="cohort-label"><span class="badge" style="color:' + kindColor + '">' + esc(row.kind || 'function') + '</span><span class="fn" title="' + esc(row.label) + '">' + esc(row.label) + '</span></div>' +
       '<div class="cohort-cell"><span class="cohort-track slow"><i style="width:' + Math.max(slow > 0 ? 1 : 0, slow).toFixed(1) + '%"></i></span><b>' + fmtPct(slow) + '</b></div>' +
@@ -1927,7 +2291,7 @@ function renderTailCohort() {
 }
 
 const V2_W = 760;
-const V2_PALETTE = ['#4cc9f0', '#2ec4b6', '#ffb703', '#b388ff', '#ff6b6b', '#4895ef', '#f4a261', '#ffd166', '#7f8fa6', '#06d6a0'];
+const V2_PALETTE = ['#2ad4f0', '#43e0a0', '#ffc760', '#8b7cff', '#ff7a9c', '#62a8ff', '#ffa26b', '#ffc760', '#a9b2c7', '#2ad4f0'];
 const V2_SUBTITLES = {
   load_latency: '并发档位 → 延迟；knee_concurrency 只作为观测到的拐点标注。',
   off_cpu: 'aggregate 只画比例，exact 才画区间；两种模式不混用。',
@@ -2044,7 +2408,7 @@ function v2Legend(items, status, note) {
   let html = '';
   if (clean.length) {
     html += '<div class="legend v2-legend">' + clean.map((item) => {
-      const color = item[0] || '#94a3b8';
+      const color = item[0] || '#99a2b7';
       return '<span><i class="' + (item[2] ? 'v2-dash' : '') + '" style="background:' + color + ';color:' + color + '"></i>' + esc(item[1]) + '</span>';
     }).join('') + '</div>';
   }
@@ -2227,17 +2591,17 @@ function v2RenderLoadLatency(view, status) {
   if (!points.length) return v2IncompleteBody('points[] 为空；未绘制负载曲线或空坐标轴。', status);
 
   const latencySeries = [
-    { key: 'latency_p50_ms', label: 'latency p50', color: '#4cc9f0' },
-    { key: 'latency_p95_ms', label: 'latency p95', color: '#ffb703' },
-    { key: 'latency_p99_ms', label: 'latency p99', color: '#ff6b6b' }
+    { key: 'latency_p50_ms', label: 'latency p50', color: '#2ad4f0' },
+    { key: 'latency_p95_ms', label: 'latency p95', color: '#ffc760' },
+    { key: 'latency_p99_ms', label: 'latency p99', color: '#ff7a9c' }
   ];
   let series = latencySeries.filter((item) => points.some((point) => v2Positive(point[item.key])));
   let usesTTFT = false;
   if (!series.length) {
     usesTTFT = true;
     series = [
-      { key: 'ttft_p50_ms', label: 'TTFT p50', color: '#4cc9f0' },
-      { key: 'ttft_p95_ms', label: 'TTFT p95', color: '#ffb703' }
+      { key: 'ttft_p50_ms', label: 'TTFT p50', color: '#2ad4f0' },
+      { key: 'ttft_p95_ms', label: 'TTFT p95', color: '#ffc760' }
     ].filter((item) => points.some((point) => v2Positive(point[item.key])));
   }
   if (!series.length) return v2IncompleteBody('没有正的 latency/TTFT 测量值；不绘制空坐标轴。', status);
@@ -2288,7 +2652,7 @@ function v2RenderLoadLatency(view, status) {
   const qpsPoints = points.filter((point) => v2Positive(point.qps));
   const qpsMax = qpsPoints.length ? Math.max(...qpsPoints.map((point) => v2Num(point.qps))) : 0;
   const qpsScale = qpsMax > 0 ? v2LinearScale(0, qpsMax * 1.12, top + plotH, top) : null;
-  let content = '<rect x="' + left + '" y="' + top + '" width="' + plotW + '" height="' + plotH + '" rx="3" fill="rgba(8,14,26,.34)"/>';
+  let content = '<rect x="' + left + '" y="' + top + '" width="' + plotW + '" height="' + plotH + '" rx="3" fill="rgba(255,255,255,.03)"/>';
 
   const yTicks = logY ? v2LogTicks(yMin, yMax, 6) : v2Ticks(yMin, yMax, 4);
   for (const tick of yTicks) {
@@ -2312,7 +2676,7 @@ function v2RenderLoadLatency(view, status) {
 
   if (qpsPoints.length >= 2 && qpsScale) {
     content += '<path d="' + v2LinePath(qpsPoints.map((point) => ({ x: xScale(point._concurrency), y: qpsScale(v2Num(point.qps)) }))) +
-      '" fill="none" stroke="#f4a261" stroke-width="1.4" stroke-dasharray="4 4" opacity=".8"/>';
+      '" fill="none" stroke="#ffa26b" stroke-width="1.4" stroke-dasharray="4 4" opacity=".8"/>';
     for (const tick of [0, qpsMax / 2, qpsMax]) {
       const y = qpsScale(tick);
       content += '<text class="v2-tick" x="' + (left + plotW + 7) + '" y="' + (y + 3).toFixed(2) + '">' + esc(v2FormatAxisNumber(tick)) + '</text>';
@@ -2334,8 +2698,8 @@ function v2RenderLoadLatency(view, status) {
       content += '<rect class="v2-band v2-hover-target" x="' + (kneeX - 5).toFixed(2) + '" y="' + top + '" width="10" height="' + plotH +
         '" fill="rgba(255,183,3,.10)" ' + v2TipAttr(bandTip) + '/>';
       content += '<line class="v2-band" x1="' + kneeX.toFixed(2) + '" x2="' + kneeX.toFixed(2) + '" y1="' + top + '" y2="' + (top + plotH) +
-        '" stroke="#ffb703" stroke-width="1.3" stroke-dasharray="4 3"/>';
-      content += '<text class="v2-tick" x="' + kneeX.toFixed(2) + '" y="' + (top - 8) + '" text-anchor="middle" fill="#ffb703">knee</text>';
+        '" stroke="#ffc760" stroke-width="1.3" stroke-dasharray="4 3"/>';
+      content += '<text class="v2-tick" x="' + kneeX.toFixed(2) + '" y="' + (top - 8) + '" text-anchor="middle" fill="#ffc760">knee</text>';
     }
   }
 
@@ -2390,8 +2754,8 @@ function v2RenderLoadLatency(view, status) {
   ]);
   const legend = [
     ...series.map((item) => [item.color, item.label]),
-    ...(qpsPoints.length >= 2 ? [['#f4a261', 'QPS (right axis)', true]] : []),
-    ...(knee != null && knee > 0 ? [['#ffb703', 'knee marker', true]] : [])
+    ...(qpsPoints.length >= 2 ? [['#ffa26b', 'QPS (right axis)', true]] : []),
+    ...(knee != null && knee > 0 ? [['#ffc760', 'knee marker', true]] : [])
   ];
   return v2Svg(height, content, 'load latency knee plot') + stats +
     v2Legend(legend, status, usesTTFT ? 'TTFT fallback: latency fields not positive' : 'measured sweep tiers only');
@@ -2439,7 +2803,7 @@ function v2RenderCriticalPath(view, status) {
   const plotH = visible.length * rowH;
   const height = top + plotH + bottom;
   const xScale = v2LinearScale(0, axisMax, left, left + plotW);
-  let content = '<rect x="' + left + '" y="' + top + '" width="' + plotW + '" height="' + plotH + '" rx="3" fill="rgba(8,14,26,.34)"/>';
+  let content = '<rect x="' + left + '" y="' + top + '" width="' + plotW + '" height="' + plotH + '" rx="3" fill="rgba(255,255,255,.03)"/>';
 
   for (const tick of v2Ticks(0, axisMax, 5)) {
     const x = xScale(tick);
@@ -2537,7 +2901,7 @@ function v2RenderSummedDelay(view, status) {
   const rowGap = 18;
   const height = top + 3 * barH + 2 * rowGap + bottom;
   const xScale = v2LinearScale(0, axisMax, left, left + plotW);
-  let content = '<rect x="' + left + '" y="' + (top - 8) + '" width="' + plotW + '" height="' + (3 * barH + 2 * rowGap + 8) + '" rx="3" fill="rgba(8,14,26,.34)"/>';
+  let content = '<rect x="' + left + '" y="' + (top - 8) + '" width="' + plotW + '" height="' + (3 * barH + 2 * rowGap + 8) + '" rx="3" fill="rgba(255,255,255,.03)"/>';
   for (const tick of v2Ticks(0, axisMax, 5)) {
     const x = xScale(tick);
     content += '<line class="v2-grid-line" x1="' + x.toFixed(2) + '" x2="' + x.toFixed(2) + '" y1="' + (top - 8) + '" y2="' + (top + 3 * barH + 2 * rowGap) + '"/>';
@@ -2569,7 +2933,7 @@ function v2RenderSummedDelay(view, status) {
   if (criticalMS != null && criticalMS >= 0) {
     const cpTip = v2TipHtml('critical path', [['critical_path_ms', fmtTime(criticalMS)]], status);
     content += '<rect class="v2-hover-target" x="' + left + '" y="' + cpY + '" width="' + Math.max(1, criticalMS / axisMax * plotW).toFixed(2) +
-      '" height="' + barH + '" fill="#2ec4b6" ' + v2TipAttr(cpTip) + '/>';
+      '" height="' + barH + '" fill="#43e0a0" ' + v2TipAttr(cpTip) + '/>';
   }
 
   const overlapY = cpY + barH + rowGap;
@@ -2577,7 +2941,7 @@ function v2RenderSummedDelay(view, status) {
   if (overlapMS != null && overlapMS >= 0) {
     const overlapTip = v2TipHtml('overlap', [['overlap_ms', fmtTime(overlapMS)]], status);
     content += '<rect class="v2-hover-target" x="' + left + '" y="' + overlapY + '" width="' + Math.max(1, overlapMS / axisMax * plotW).toFixed(2) +
-      '" height="' + barH + '" fill="#ffb703" fill-opacity=".86" ' + v2TipAttr(overlapTip) + '/>';
+      '" height="' + barH + '" fill="#ffc760" fill-opacity=".86" ' + v2TipAttr(overlapTip) + '/>';
   }
   content += '<line class="v2-axis-line" x1="' + left + '" x2="' + (left + plotW) + '" y1="' + (overlapY + barH) + '" y2="' + (overlapY + barH) + '"/>';
 
@@ -2589,8 +2953,8 @@ function v2RenderSummedDelay(view, status) {
     ['categories', String(categories.length), categories.length ? 'nodes_by_category[]' : 'single aggregate bar']
   ]);
   const legend = categories.slice(0, 7).map((item, index) => [v2Color(item.category, index), item.category]);
-  if (!legend.length) legend.push(['#94a3b8', 'all measured delay']);
-  legend.push(['#2ec4b6', 'critical path'], ['#ffb703', 'overlap']);
+  if (!legend.length) legend.push(['#99a2b7', 'all measured delay']);
+  legend.push(['#43e0a0', 'critical path'], ['#ffc760', 'overlap']);
   const note = categories.length
     ? 'category stack sums measured nodes; compare against critical_path_ms'
     : 'nodes_by_category[] empty; only a single summed-delay bar is shown';
@@ -2647,7 +3011,7 @@ function v2RenderSlackCDF(view, status) {
   const xScale = v2LinearScale(xMin, xMax, left, left + plotW);
   const yScale = v2LinearScale(0, total, top + plotH, top);
   const baseY = top + plotH;
-  let content = '<rect x="' + left + '" y="' + top + '" width="' + plotW + '" height="' + plotH + '" rx="3" fill="rgba(8,14,26,.34)"/>';
+  let content = '<rect x="' + left + '" y="' + top + '" width="' + plotW + '" height="' + plotH + '" rx="3" fill="rgba(255,255,255,.03)"/>';
 
   if (xMin < 0) {
     const negativeX = xScale(0);
@@ -2680,9 +3044,9 @@ function v2RenderSlackCDF(view, status) {
   }
   stepPath += ' L ' + xScale(xMax).toFixed(2) + ' ' + previousY.toFixed(2);
   content += '<path d="' + stepPath + ' L ' + xScale(xMax).toFixed(2) + ' ' + baseY.toFixed(2) + ' Z" fill="rgba(76,201,240,.10)"/>';
-  content += '<path d="' + stepPath + '" fill="none" stroke="#4cc9f0" stroke-width="1.9"/>';
+  content += '<path d="' + stepPath + '" fill="none" stroke="#2ad4f0" stroke-width="1.9"/>';
 
-  for (const marker of [[p50, 'p50', '#ffb703'], [p95, 'p95', '#ff6b6b']]) {
+  for (const marker of [[p50, 'p50', '#ffc760'], [p95, 'p95', '#ff7a9c']]) {
     const value = marker[0];
     if (value == null || value < xMin || value > xMax) continue;
     const x = xScale(value);
@@ -2699,7 +3063,7 @@ function v2RenderSlackCDF(view, status) {
       ['cumulative', fmtCount(point.cumulativeValue)],
       ['percentile', fmtPct(point.cumulativeValue / total * 100)]
     ], status);
-    content += '<circle class="v2-point" cx="' + x.toFixed(2) + '" cy="' + y.toFixed(2) + '" r="2.8" fill="#4cc9f0"/>';
+    content += '<circle class="v2-point" cx="' + x.toFixed(2) + '" cy="' + y.toFixed(2) + '" r="2.8" fill="#2ad4f0"/>';
     content += '<circle class="v2-hover-target" cx="' + x.toFixed(2) + '" cy="' + y.toFixed(2) + '" r="8" fill="rgba(0,0,0,0)" ' + v2TipAttr(tip) + '/>';
   }
 
@@ -2711,7 +3075,7 @@ function v2RenderSlackCDF(view, status) {
     ['samples', fmtCount(total), 'maximum cumulative']
   ]);
   return v2Svg(height, content, 'slack cumulative distribution') + stats +
-    v2Legend([['#4cc9f0', 'slack CDF'], ['#ff6b6b', 'negative slack'], ['#ffb703', 'p50 / p95', true]], status, 'step CDF from contract cumulative counts');
+    v2Legend([['#2ad4f0', 'slack CDF'], ['#ff7a9c', 'negative slack'], ['#ffc760', 'p50 / p95', true]], status, 'step CDF from contract cumulative counts');
 }
 
 function v2RenderOffCPU(view, status) {
@@ -2753,7 +3117,7 @@ function v2RenderOffCPU(view, status) {
   const plotW = V2_W - left - right;
   const plotH = visible.length * rowH;
   const height = top + plotH + bottom;
-  let content = '<rect x="' + left + '" y="' + top + '" width="' + plotW + '" height="' + plotH + '" rx="3" fill="rgba(8,14,26,.34)"/>';
+  let content = '<rect x="' + left + '" y="' + top + '" width="' + plotW + '" height="' + plotH + '" rx="3" fill="rgba(255,255,255,.03)"/>';
   let xScale;
   if (mode === 'aggregate') {
     xScale = (value) => left + Math.max(0, Math.min(100, value)) / 100 * plotW;
@@ -2797,12 +3161,12 @@ function v2RenderOffCPU(view, status) {
       ], status);
       content += '<rect class="v2-hover-target" x="' + left + '" y="' + (y + 7) + '" width="' + plotW + '" height="' + (rowH - 14) + '" rx="2" fill="#13233d" ' + v2TipAttr(tip) + '/>';
       content += '<rect class="v2-hover-target" x="' + xScale(0).toFixed(2) + '" y="' + (y + 7) + '" width="' + xScale(onPct).toFixed(2) +
-        '" height="' + (rowH - 14) + '" fill="#2ec4b6" fill-opacity=".82" ' + v2TipAttr(tip) + '/>';
+        '" height="' + (rowH - 14) + '" fill="#43e0a0" fill-opacity=".82" ' + v2TipAttr(tip) + '/>';
       const offX = xScale(onPct);
       content += '<rect class="v2-hover-target" x="' + offX.toFixed(2) + '" y="' + (y + 7) + '" width="' + (xScale(onPct + offPct) - offX).toFixed(2) +
-        '" height="' + (rowH - 14) + '" fill="#ffb703" fill-opacity=".82" ' + v2TipAttr(tip) + '/>';
+        '" height="' + (rowH - 14) + '" fill="#ffc760" fill-opacity=".82" ' + v2TipAttr(tip) + '/>';
       if (futexPct > 0) content += '<rect x="' + offX.toFixed(2) + '" y="' + (y + rowH - 13) + '" width="' + xScale(Math.min(100, onPct + futexPct)).toFixed(2) +
-        '" height="3" fill="#ff6b6b"/>';
+        '" height="3" fill="#ff7a9c"/>';
     } else {
       const rowTip = v2TipHtml(row.lane, [
         ['mode', 'exact'],
@@ -2814,7 +3178,7 @@ function v2RenderOffCPU(view, status) {
       content += '<rect class="v2-hover-target" x="' + xScale(row.start).toFixed(2) + '" y="' + (y + 7) + '" width="' + Math.max(1, xScale(row.end) - xScale(row.start)).toFixed(2) +
         '" height="' + (rowH - 14) + '" fill="#13233d" ' + v2TipAttr(rowTip) + '/>';
       for (const segment of row.segments) {
-        const color = segment.kind === 'futex' ? '#ff6b6b' : (segment.kind === 'offcpu' ? '#ffb703' : '#b388ff');
+        const color = segment.kind === 'futex' ? '#ff7a9c' : (segment.kind === 'offcpu' ? '#ffc760' : '#8b7cff');
         const segTip = v2TipHtml(segment.kind + ' interval', [
           ['lane', row.lane],
           ['start_ms', fmtTime(segment.start)],
@@ -2843,8 +3207,8 @@ function v2RenderOffCPU(view, status) {
     ['segments', mode === 'exact' ? fmtCount(rows.reduce((total, row) => total + row.segments.length, 0)) : 'n/a', mode === 'aggregate' ? 'aggregate only' : 'exact intervals']
   ]);
   const legend = mode === 'aggregate'
-    ? [['#2ec4b6', 'on-CPU share'], ['#ffb703', 'off-CPU share'], ['#ff6b6b', 'futex subset']]
-    : [['#ffb703', 'off-CPU interval'], ['#ff6b6b', 'futex interval'], ['#b388ff', 'other interval']];
+    ? [['#43e0a0', 'on-CPU share'], ['#ffc760', 'off-CPU share'], ['#ff7a9c', 'futex subset']]
+    : [['#ffc760', 'off-CPU interval'], ['#ff7a9c', 'futex interval'], ['#8b7cff', 'other interval']];
   return notices + omittedNote + v2Svg(height, content, 'off-CPU ribbon') + stats + v2Legend(legend, status, mode + ' mode');
 }
 
@@ -2903,7 +3267,7 @@ function v2RenderTreemap(view, status) {
   const heightPx = 272;
   const plotH = heightPx - 10;
   const topRects = v2TreemapLayout(topNodes.map((node, index) => ({ node, index, value: node.value })), left, top, width, plotH);
-  let content = '<rect x="' + left + '" y="' + top + '" width="' + width + '" height="' + plotH + '" rx="4" fill="rgba(8,14,26,.34)"/>';
+  let content = '<rect x="' + left + '" y="' + top + '" width="' + width + '" height="' + plotH + '" rx="4" fill="rgba(255,255,255,.03)"/>';
   let rendered = 0;
   const categorySet = new Map();
   const nodeTip = (node, depth, share) => v2TipHtml(node.name, [
@@ -3010,7 +3374,7 @@ function v2RenderRoofline(view, status) {
   const height = top + plotH + bottom;
   const xScale = v2LogScale(xMin, xMax, left, left + plotW);
   const yScale = v2LogScale(yMin, yMax, top + plotH, top);
-  let content = '<rect x="' + left + '" y="' + top + '" width="' + plotW + '" height="' + plotH + '" rx="3" fill="rgba(8,14,26,.34)"/>';
+  let content = '<rect x="' + left + '" y="' + top + '" width="' + plotW + '" height="' + plotH + '" rx="3" fill="rgba(255,255,255,.03)"/>';
 
   for (const tick of v2LogTicks(xMin, xMax, 9)) {
     const x = xScale(tick);
@@ -3036,19 +3400,19 @@ function v2RenderRoofline(view, status) {
       const y = Math.min(peakTFLOPS, x * peakGBPS / 1000);
       if (y >= yMin && y <= yMax) vertices.push({ x: xScale(x), y: yScale(y) });
     }
-    if (vertices.length) content += '<path d="' + v2LinePath(vertices) + '" fill="none" stroke="#4cc9f0" stroke-width="1.8" stroke-dasharray="6 4" opacity=".9"/>';
+    if (vertices.length) content += '<path d="' + v2LinePath(vertices) + '" fill="none" stroke="#2ad4f0" stroke-width="1.8" stroke-dasharray="6 4" opacity=".9"/>';
   }
   if (ridge >= xMin && ridge <= xMax) {
     const computeEnd = xMax;
     const ridgeX = xScale(Math.max(ridge, xMin));
     content += '<line x1="' + ridgeX.toFixed(2) + '" x2="' + xScale(computeEnd).toFixed(2) + '" y1="' + yScale(peakTFLOPS).toFixed(2) +
-      '" y2="' + yScale(peakTFLOPS).toFixed(2) + '" stroke="#ffb703" stroke-width="1.8" stroke-dasharray="6 4" opacity=".9"/>';
+      '" y2="' + yScale(peakTFLOPS).toFixed(2) + '" stroke="#ffc760" stroke-width="1.8" stroke-dasharray="6 4" opacity=".9"/>';
     content += '<line class="v2-zero-line" x1="' + ridgeX.toFixed(2) + '" x2="' + ridgeX.toFixed(2) + '" y1="' + top + '" y2="' + (top + plotH) + '"/>';
-    content += '<text class="v2-tick" x="' + (ridgeX + 4).toFixed(2) + '" y="' + (top + 11) + '" fill="#ffb703">ridge</text>';
+    content += '<text class="v2-tick" x="' + (ridgeX + 4).toFixed(2) + '" y="' + (top + 11) + '" fill="#ffc760">ridge</text>';
   }
 
   points.forEach((point, index) => {
-    const color = point.bound === 'compute' ? '#ffb703' : (point.bound === 'memory' ? '#4cc9f0' : '#b388ff');
+    const color = point.bound === 'compute' ? '#ffc760' : (point.bound === 'memory' ? '#2ad4f0' : '#8b7cff');
     const x = xScale(point.intensity);
     const y = yScale(point.tflops);
     const tip = v2TipHtml(point.op, [
@@ -3075,7 +3439,7 @@ function v2RenderRoofline(view, status) {
     ['measured ops', String(points.length), 'only complete per-op points']
   ]);
   return v2Svg(height, content, 'roofline plot') + stats +
-    v2Legend([['#4cc9f0', 'memory roof'], ['#ffb703', 'compute roof'], ['#b388ff', 'measured bound unspecified']], status,
+    v2Legend([['#2ad4f0', 'memory roof'], ['#ffc760', 'compute roof'], ['#8b7cff', 'measured bound unspecified']], status,
       'roof lines use explicit peaks; dots are measured per-op evidence only');
 }
 
@@ -3115,7 +3479,7 @@ function v2RenderABDiff(view, status) {
   const height = top + plotH + bottom;
   const zeroX = left + plotW / 2;
   const xScale = v2LinearScale(-maxAbs, maxAbs, left, left + plotW);
-  let content = '<rect x="' + left + '" y="' + top + '" width="' + plotW + '" height="' + plotH + '" rx="3" fill="rgba(8,14,26,.34)"/>';
+  let content = '<rect x="' + left + '" y="' + top + '" width="' + plotW + '" height="' + plotH + '" rx="3" fill="rgba(255,255,255,.03)"/>';
   for (const tick of v2Ticks(-maxAbs, maxAbs, 4)) {
     const x = xScale(tick);
     content += '<line class="v2-grid-line" x1="' + x.toFixed(2) + '" x2="' + x.toFixed(2) + '" y1="' + top + '" y2="' + (top + plotH) + '"/>';
@@ -3127,13 +3491,13 @@ function v2RenderABDiff(view, status) {
   visible.forEach((row, index) => {
     const y = top + index * rowH;
     if (index % 2 === 0) content += '<rect x="' + left + '" y="' + y + '" width="' + plotW + '" height="' + rowH + '" fill="rgba(36,54,83,.12)"/>';
-    const kindColor = row.kind === 'metric' ? '#4cc9f0' : '#b388ff';
+    const kindColor = row.kind === 'metric' ? '#2ad4f0' : '#8b7cff';
     content += '<text class="v2-bar-sub" x="10" y="' + (y + 15) + '" fill="' + kindColor + '">' + esc(row.kind) + '</text>';
     content += '<text class="v2-bar-label" x="68" y="' + (y + 15) + '">' + esc(v2ClipText((row.isSignificant ? '★ ' : '') + row.name, 27)) + '</text>';
     const x2 = xScale(row.bDelta);
     const barX = Math.min(zeroX, x2);
     const barW = Math.max(1, Math.abs(x2 - zeroX));
-    const color = row.bDelta >= 0 ? '#ffb703' : '#4cc9f0';
+    const color = row.bDelta >= 0 ? '#ffc760' : '#2ad4f0';
     const tip = v2TipHtml(row.name, [
       ['kind', row.kind],
       ['B vs A', v2FormatSignedPct(row.bDelta)],
@@ -3154,7 +3518,7 @@ function v2RenderABDiff(view, status) {
     ['significant[]', String(significant.size), 'from contract, not recomputed']
   ]);
   return notices + v2Svg(height, content, 'A B differential') + stats +
-    v2Legend([['#ffb703', 'B > A'], ['#4cc9f0', 'B < A'], ['#ffd166', '★ significant', false]], status, 'values use b_delta_pct; significance is contract-provided');
+    v2Legend([['#ffc760', 'B > A'], ['#2ad4f0', 'B < A'], ['#ffc760', '★ significant', false]], status, 'values use b_delta_pct; significance is contract-provided');
 }
 
 function v2RenderChangePoint(view, status) {
@@ -3214,7 +3578,7 @@ function v2RenderChangePoint(view, status) {
     const plotH = points.length ? 154 : 54;
     timelineHeight = top + plotH + bottom;
     const xScale = v2LinearScale(xMin, xMax, left, left + plotW);
-    let content = '<rect x="' + left + '" y="' + top + '" width="' + plotW + '" height="' + plotH + '" rx="3" fill="rgba(8,14,26,.34)"/>';
+    let content = '<rect x="' + left + '" y="' + top + '" width="' + plotW + '" height="' + plotH + '" rx="3" fill="rgba(255,255,255,.03)"/>';
     for (const tick of v2Ticks(xMin, xMax, 5)) {
       const x = xScale(tick);
       content += '<line class="v2-grid-line" x1="' + x.toFixed(2) + '" x2="' + x.toFixed(2) + '" y1="' + top + '" y2="' + (top + plotH) + '"/>';
@@ -3253,8 +3617,8 @@ function v2RenderChangePoint(view, status) {
         ['event source', event.source || '--'],
         ['causality', 'annotation only; event point is not causal proof']
       ], status);
-      content += '<line x1="' + x.toFixed(2) + '" x2="' + x.toFixed(2) + '" y1="' + top + '" y2="' + (top + plotH) + '" stroke="#b388ff" stroke-dasharray="3 3" opacity=".75"/>';
-      content += '<circle class="v2-hover-target" cx="' + x.toFixed(2) + '" cy="' + (top + plotH).toFixed(2) + '" r="5" fill="#b388ff" ' + v2TipAttr(tip) + '/>';
+      content += '<line x1="' + x.toFixed(2) + '" x2="' + x.toFixed(2) + '" y1="' + top + '" y2="' + (top + plotH) + '" stroke="#8b7cff" stroke-dasharray="3 3" opacity=".75"/>';
+      content += '<circle class="v2-hover-target" cx="' + x.toFixed(2) + '" cy="' + (top + plotH).toFixed(2) + '" r="5" fill="#8b7cff" ' + v2TipAttr(tip) + '/>';
       if (index < 8 && events.length <= 12) content += '<text class="v2-bar-sub" x="' + (x + 4).toFixed(2) + '" y="' + (top + 11 + (index % 2) * 11) + '">' + esc(v2ClipText(event.label, 18)) + '</text>';
     });
 
@@ -3262,7 +3626,7 @@ function v2RenderChangePoint(view, status) {
       for (const point of points) {
         const x = xScale(point.time);
         const y = yScale(point.delta);
-        const color = metricColor.get(point.metric) || '#ffb703';
+        const color = metricColor.get(point.metric) || '#ffc760';
         const tip = v2TipHtml(point.metric + ' change point', [
           ['time_ms', fmtTime(point.time)],
           ['method', point.method || view.method || '--'],
@@ -3316,7 +3680,7 @@ function v2RenderChangePoint(view, status) {
     ['series', String(series.length), visibleSeries.length + ' sparklines drawn']
   ]);
   const legend = metrics.slice(0, 6).map((name) => [metricColor.get(name), name]);
-  if (events.length) legend.push(['#b388ff', 'event annotation', true]);
+  if (events.length) legend.push(['#8b7cff', 'event annotation', true]);
   return notices.join('') + timelineHtml + sparkHtml + stats + v2Legend(legend, status, 'change points and events are evidence annotations, not causality');
 }
 
@@ -3445,7 +3809,7 @@ function v2RenderServiceTopology(view, status) {
     const node = position.node;
     const isRoot = node.key === root.key;
     const normalizedStatus = node.nodeStatus.trim().toLowerCase();
-    const statusColor = normalizedStatus === 'error' ? '#ff6b6b' : (normalizedStatus === 'ok' ? '#2ec4b6' : '#5f7696');
+    const statusColor = normalizedStatus === 'error' ? '#ff7a9c' : (normalizedStatus === 'ok' ? '#43e0a0' : '#5f7696');
     const tip = v2TipHtml(node.name, [
       ['service', node.service || '--'],
       ['id', node.key],
@@ -3455,10 +3819,10 @@ function v2RenderServiceTopology(view, status) {
       ['root', isRoot ? 'yes' : 'no']
     ], status);
     content += '<rect class="v2-hover-target" x="' + position.x.toFixed(2) + '" y="' + position.y.toFixed(2) + '" width="' + position.width +
-      '" height="' + position.height + '" rx="8" fill="#0c1527" stroke="' + (isRoot ? '#4cc9f0' : statusColor) +
+      '" height="' + position.height + '" rx="8" fill="#0c1527" stroke="' + (isRoot ? '#2ad4f0' : statusColor) +
       '" stroke-width="' + (isRoot ? 2.2 : 1.2) + '" ' + v2TipAttr(tip) + '/>';
     if (isRoot) content += '<rect x="' + (position.x - 4).toFixed(2) + '" y="' + (position.y - 4).toFixed(2) + '" width="' + (position.width + 8) +
-      '" height="' + (position.height + 8) + '" rx="10" fill="none" stroke="#4cc9f0" stroke-opacity=".25" stroke-dasharray="4 3"/>';
+      '" height="' + (position.height + 8) + '" rx="10" fill="none" stroke="#2ad4f0" stroke-opacity=".25" stroke-dasharray="4 3"/>';
     content += '<circle cx="' + (position.x + 10).toFixed(2) + '" cy="' + (position.y + 11).toFixed(2) + '" r="3" fill="' + statusColor + '"/>';
     content += '<text class="v2-node-label" x="' + (position.x + 18).toFixed(2) + '" y="' + (position.y + 16).toFixed(2) + '">' + esc(v2ClipText(node.name, 17)) + '</text>';
     content += '<text class="v2-node-sub" x="' + (position.x + 8).toFixed(2) + '" y="' + (position.y + 31).toFixed(2) + '">' +
@@ -3481,7 +3845,7 @@ function v2RenderServiceTopology(view, status) {
     ['edges', String(view.edges.length), edges.length + ' resolved']
   ]);
   return notices + v2Svg(height, content, 'service topology') + stats +
-    v2Legend([['#4cc9f0', 'root'], ['#2ec4b6', 'status OK'], ['#ff6b6b', 'status error'], ['#7890ae', 'edge width = calls', true]],
+    v2Legend([['#2ad4f0', 'root'], ['#43e0a0', 'status OK'], ['#ff7a9c', 'status error'], ['#7890ae', 'edge width = calls', true]],
       status, scope === 'process' ? 'process scope only' : 'edge geometry follows observed from/to only');
 }
 
@@ -3501,19 +3865,19 @@ const metricsState = {
 };
 
 const METRIC_LINE_COLORS = [
-  '#4cc9f0', '#ffb703', '#2ec4b6', '#ff6b6b', '#b388ff', '#f72585',
+  '#2ad4f0', '#ffc760', '#43e0a0', '#ff7a9c', '#8b7cff', '#f72585',
   '#8ac926', '#ff9f1c', '#00b4d8', '#e0aaff', '#90be6d', '#f94144'
 ];
 const METRIC_DETAIL_MAX_ROWS = 12;
 const METRIC_SOURCE_COLORS = {
-  'dcmi': '#4cc9f0',
-  'npu-smi': '#4cc9f0',
-  'npu-smi-hccs': '#2ec4b6',
-  'driver-ebpf': '#ffb703',
-  'prometheus:orinfer': '#b388ff',
-  'prometheus:vllm': '#ffb703',
-  'proc': '#b388ff',
-  'system': '#2ec4b6',
+  'dcmi': '#2ad4f0',
+  'npu-smi': '#2ad4f0',
+  'npu-smi-hccs': '#43e0a0',
+  'driver-ebpf': '#ffc760',
+  'prometheus:orinfer': '#8b7cff',
+  'prometheus:vllm': '#ffc760',
+  'proc': '#8b7cff',
+  'system': '#43e0a0',
   'cgroup': '#f72585'
 };
 const METRIC_MATRIX_BUCKETS = 160;
@@ -4283,6 +4647,7 @@ function renderMetricsFiltered() {
       }
     }
   }
+  renderMetricsArchive();
   metricsState.sharedTime = null;
   drawMetricsCrosshairOverlays();
   hideTip();
@@ -4321,11 +4686,11 @@ function renderMetricsFiltered() {
 function metricHeatColor(value) {
   const t = Math.max(0, Math.min(1, value));
   const stops = [
-    [0.00, [8, 18, 34]],
-    [0.25, [25, 70, 120]],
-    [0.50, [46, 160, 190]],
-    [0.75, [255, 183, 3]],
-    [1.00, [255, 107, 107]]
+    [0.00, [10, 12, 22]],
+    [0.25, [35, 74, 140]],
+    [0.50, [42, 212, 240]],
+    [0.75, [255, 199, 96]],
+    [1.00, [255, 122, 156]]
   ];
   for (let index = 1; index < stops.length; index++) {
     if (t <= stops[index][0]) {
@@ -4337,7 +4702,7 @@ function metricHeatColor(value) {
         Math.round(left[1][2] + (right[1][2] - left[1][2]) * ratio) + ')';
     }
   }
-  return 'rgb(255,107,107)';
+  return 'rgb(255,122,156)';
 }
 
 function drawMetricSparkline(ctx, group, left, top, width, height, color) {
@@ -4515,7 +4880,7 @@ function drawDcmiUtilClockMatrix(section) {
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
   ctx.font = '10px "Microsoft YaHei", Arial, sans-serif';
-  ctx.fillStyle = '#7890ae';
+  ctx.fillStyle = '#6a7286';
   ctx.fillText('指标 / 硬件 · 单位 · 量程', 10, 17);
   for (let col = 0; col < devices.length; col++) {
     const cellX = plotLeft + col * (cellWidth + gap);
@@ -4525,7 +4890,7 @@ function drawDcmiUtilClockMatrix(section) {
     ctx.fillText(devices[col], cellX + cellWidth / 2, 17);
   }
   if (!visible.length) {
-    ctx.fillStyle = '#7890ae';
+    ctx.fillStyle = '#6a7286';
     ctx.font = '11px "Microsoft YaHei", Arial, sans-serif';
     ctx.fillText('当前筛选没有指标组', 12, 58);
     return;
@@ -4550,7 +4915,7 @@ function drawDcmiUtilClockMatrix(section) {
     ctx.fillStyle = selected ? '#ffffff' : '#dbe7f8';
     ctx.fillText(clipText(ctx, group.name, labelWidth - 18), 10, rowY + 15);
     ctx.font = '8.5px "Microsoft YaHei", Arial, sans-serif';
-    ctx.fillStyle = '#7890ae';
+    ctx.fillStyle = '#6a7286';
     ctx.fillText(clipText(ctx, metricDcmiRowHint(group), labelWidth - 18), 10, rowY + 28);
     const perCard = devices.length ? Math.round(group.sampleCount / devices.length) : group.sampleCount;
     ctx.font = '8px ui-monospace, SFMono-Regular, Consolas, monospace';
@@ -4595,7 +4960,7 @@ function drawDcmiUtilClockMatrix(section) {
         }
       }
       if (selected && section.selectedCardIndex === col) {
-        ctx.strokeStyle = '#4cc9f0';
+        ctx.strokeStyle = '#2ad4f0';
         ctx.lineWidth = 1.5;
         ctx.strokeRect(cellX + 0.5, cellY + 0.5, cellWidth - 1, cellHeight - 1);
       }
@@ -4639,7 +5004,7 @@ function drawMetricsSectionMatrix(section) {
   ctx.fillStyle = '#081120';
   ctx.fillRect(0, 0, width, height);
   if (!visible.length) {
-    ctx.fillStyle = '#7890ae';
+    ctx.fillStyle = '#6a7286';
     ctx.font = '11px "Microsoft YaHei", Arial, sans-serif';
     ctx.fillText('当前筛选没有指标组', 12, 42);
     ctx.strokeStyle = 'rgba(36,54,83,.8)';
@@ -4662,7 +5027,7 @@ function drawMetricsSectionMatrix(section) {
     let labelX = x - labelWidthPx / 2;
     if (index === 0) labelX = plotLeft;
     if (index === 5) labelX = plotLeft + plotWidth - labelWidthPx;
-    ctx.fillStyle = '#7890ae';
+    ctx.fillStyle = '#6a7286';
     ctx.fillText(label, Math.max(plotLeft, Math.min(plotLeft + plotWidth - labelWidthPx, labelX)), 12);
   }
   for (let index = 0; index < visible.length; index++) {
@@ -4702,7 +5067,7 @@ function drawMetricsSectionMatrix(section) {
     const scopeWidth = ctx.measureText(scopeText).width;
     ctx.fillText(scopeText, labelWidth - 6, y + 26);
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#7890ae';
+    ctx.fillStyle = '#6a7286';
     ctx.fillText(clipText(ctx, rangeText, Math.max(60, labelWidth - scopeWidth - 20)), 14, y + 26);
     ctx.strokeStyle = 'rgba(52,78,113,.18)';
     ctx.beginPath();
@@ -4725,7 +5090,7 @@ function drawMetricsSectionMatrix(section) {
       drawMetricSparkline(ctx, group, plotLeft, plotTop, plotWidth, plotHeight, color);
     }
     if (group.key === section.selectedKey) {
-      ctx.strokeStyle = '#4cc9f0';
+      ctx.strokeStyle = '#2ad4f0';
       ctx.lineWidth = 1.2;
       ctx.strokeRect(plotLeft + 0.5, y + 0.5, plotWidth - 1, rowHeight - 1);
     }
@@ -4968,7 +5333,7 @@ function drawMetricsSectionDetail(section, crosshairT) {
   const group = metricsSectionGroup(section);
   if (!group) {
     const { ctx, width } = fitCanvas(canvas, 130);
-    ctx.fillStyle = '#7890ae';
+    ctx.fillStyle = '#6a7286';
     ctx.font = '11px "Microsoft YaHei", Arial, sans-serif';
     ctx.fillText('选择一个指标组后显示组内曲线', 12, 48);
     section.detailLayout = null;
@@ -5014,7 +5379,7 @@ function drawMetricsSectionDetail(section, crosshairT) {
     ctx.lineTo(left + plotWidth, y + 0.5);
     ctx.stroke();
     const value = scaleMax - spanV * index / 4;
-    ctx.fillStyle = '#7890ae';
+    ctx.fillStyle = '#6a7286';
     ctx.textAlign = 'right';
     ctx.fillText(fmtMetricValue(value, group.displayUnit || group.unit), left - 6, y + 3);
   }
@@ -5030,7 +5395,7 @@ function drawMetricsSectionDetail(section, crosshairT) {
     let labelX = x - labelWidth / 2;
     if (index === 0) labelX = left;
     if (index === 5) labelX = left + plotWidth - labelWidth;
-    ctx.fillStyle = '#7890ae';
+    ctx.fillStyle = '#6a7286';
     ctx.textAlign = 'left';
     ctx.fillText(label, Math.max(left, Math.min(left + plotWidth - labelWidth, labelX)), height - 8);
   }
@@ -5127,7 +5492,7 @@ function renderMetricsSmallMultiples() {
     metricsState.panels = [];
     const reason = !series.length ? '未采集 metrics。' : '指标不可用：' + viewReason(metrics, '没有指标数据');
     host.innerHTML = '<div class="empty">' + esc(reason) + '</div>';
-    if (meta) meta.textContent = metrics.reason ? '原因：' + metrics.reason : '';
+    if (meta) meta.innerHTML = metrics.reason ? '<span>原因：' + esc(metrics.reason) + '</span>' : '';
     return;
   }
   const groups = buildMetricGroups(series);
@@ -5166,7 +5531,7 @@ function renderMetricsSmallMultiples() {
   if (metrics.interval_ms) labels.push('间隔 ' + fmtTime(metrics.interval_ms));
   if (metrics.coverage != null) labels.push('覆盖 ' + fmtPct(numeric(metrics.coverage, 0) * 100));
   if (metrics.clock_quality) labels.push('时钟 ' + metrics.clock_quality);
-  if (meta) meta.textContent = labels.join(' · ');
+  if (meta) meta.innerHTML = labels.map((label) => '<span>' + esc(label) + '</span>').join('');
   host.innerHTML =
     '<div class="metrics-toolbar">' +
       '<input type="search" id="metricsSearch" class="metrics-search" placeholder="搜索指标 / 来源 / 标签" aria-label="搜索指标组">' +
@@ -5294,6 +5659,56 @@ function renderMetricsSmallMultiples() {
     });
   }
   renderMetricsFiltered();
+}
+
+// ----------------------------- metric archive -----------------------------
+// 指标档案：把本次报告嵌入的全部指标组按“当前 / 均值 / p95 / 最大 / 速率”列成表，
+// 与上方矩阵同源；矩阵用来对比形状，这里用来查具体数值。
+function renderMetricsArchive() {
+  const host = document.getElementById('metricsArchive');
+  if (!host) return;
+  if (!metricsState.groups.length) {
+    host.innerHTML = '<div class="metrics-stats-empty">未采集 metrics。</div>';
+    return;
+  }
+  const groups = metricsState.groups.slice().sort((a, b) => (a.order - b.order) || a.name.localeCompare(b.name));
+  const valuesOf = (group) => {
+    const values = [];
+    for (const row of group.rows || []) {
+      for (const point of row.points || []) {
+        const value = Number(point.v);
+        if (Number.isFinite(value)) values.push(value);
+      }
+    }
+    return values;
+  };
+  const rows = groups.map((group) => {
+    const unit = group.displayUnit || group.unit;
+    const isCounter = String(group.kind || '').toLowerCase() === 'counter';
+    const values = valuesOf(group);
+    const stats = metricRobustStats(values);
+    const lastRow = (group.rows || []).find((row) => row.points && row.points.length);
+    const last = lastRow ? lastRow.points[lastRow.points.length - 1].v : NaN;
+    const sorted = values.slice().sort((a, b) => a - b);
+    const mean = values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : NaN;
+    const rate = isCounter && values.length >= 2 ? values[values.length - 1] - values[0] : NaN;
+    return '<tr>' +
+      '<td class="metrics-stat-name"><div class="metrics-stat-name-line"><span class="metrics-stat-label" title="' + esc(group.name) + '">' + esc(group.name) + '</span>' +
+        '<span class="badge">' + esc(metricSourceLabel(group.source)) + '</span></div></td>' +
+      '<td class="metrics-stat-value primary">' + esc(fmtMetricStatValue(last, unit)) + '</td>' +
+      '<td class="metrics-stat-value">' + esc(fmtMetricStatValue(mean, unit)) + '</td>' +
+      '<td class="metrics-stat-value">' + esc(fmtMetricStatValue(stats.p95, unit)) + '</td>' +
+      '<td class="metrics-stat-value">' + esc(fmtMetricStatValue(sorted.length ? sorted[sorted.length - 1] : NaN, unit)) + '</td>' +
+      '<td class="metrics-stat-value">' + esc(isCounter ? fmtMetricValue(rate, unit) + '（窗口增量）' : (stats.n ? 'n=' + fmtCount(stats.n) : '--')) + '</td>' +
+      '<td class="metrics-stat-source" title="' + esc(group.source) + '">' + esc(group.rows.length + ' series · ' + (unit || 'unitless')) + '</td>' +
+    '</tr>';
+  }).join('');
+  host.innerHTML = '<div class="metrics-stats-scroll"><table class="metrics-stats-table">' +
+    '<thead><tr><th scope="col">指标</th><th scope="col">当前</th><th scope="col">均值</th><th scope="col">p95</th>' +
+    '<th scope="col">最大</th><th scope="col">counter 增量 / n</th><th scope="col">series / 单位</th></tr></thead>' +
+    '<tbody>' + rows + '</tbody></table></div>';
+  const meta = document.getElementById('metricsArchiveMeta');
+  if (meta) meta.textContent = fmtCount(groups.length) + ' 组 · 与上方矩阵同源';
 }
 
 function renderMetricsStats() {
@@ -5667,6 +6082,8 @@ function renderFlamegraphTable() {
 function renderFlamegraph() {
   const panel = document.getElementById('flamegraphPanel');
   const navLink = document.getElementById('flamegraphNavLink');
+  const jumpLink = document.getElementById('flamegraphJumpLink');
+  if (jumpLink) { jumpLink.hidden = !(navLink && !navLink.hidden); }
   if (!panel || !FLAMEGRAPH) {
     if (panel) panel.hidden = true;
     if (navLink) navLink.hidden = true;
@@ -5719,8 +6136,45 @@ function renderNotes() {
   const notes = DATA.notes || [];
   $('#warnings').innerHTML = warnings.length ? warnings.map((value) => '<li>' + esc(value) + '</li>').join('') : '<li>无</li>';
   $('#notes').innerHTML = notes.length ? notes.map((value) => '<li>' + esc(value) + '</li>').join('') : '<li>无</li>';
-  $('#footer').textContent = 'schema ' + DATA.schema + ' · generated ' + DATA.generated_at + ' · input ' + DATA.input + ' · window ' + DATA.window.duration_ms.toFixed(3) + ' ms';
+  const footer = $('#footer');
+  if (footer) {
+    const r = DATA.run || {};
+    const window = DATA.window || {};
+    const left = [];
+    if (r.run_id) left.push('run ' + r.run_id);
+    if (r.host) left.push('host ' + r.host);
+    left.push('window ' + fmtTime(window.duration_ms));
+    footer.innerHTML =
+      '<div class="foot-row">' +
+        '<span>' + esc(left.join(' · ')) + '</span>' +
+        '<span>由 cann-ebpf 离线导出 · 自包含 HTML，不依赖网络</span>' +
+      '</div>' +
+      '<div class="foot-row" style="margin-top:8px">' +
+        '<code>schema ' + esc(DATA.schema || '--') + '</code>' +
+        '<code>generated ' + esc(DATA.generated_at || '--') + '</code>' +
+        '<code>input ' + esc(DATA.input || '--') + '</code>' +
+        '<code>window ' + esc(window.duration_ms != null ? window.duration_ms.toFixed(3) + ' ms' : '--') + '</code>' +
+      '</div>';
+  }
 }
+
+// ----------------------------- shell -----------------------------
+(function shellInit() {
+  const printBtn = document.getElementById('printBtn');
+  if (printBtn) printBtn.addEventListener('click', () => window.print());
+  const nav = document.getElementById('nav');
+  const toggle = document.getElementById('navToggle');
+  if (nav && toggle) {
+    toggle.addEventListener('click', () => {
+      const open = nav.classList.toggle('mobile-open');
+      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    nav.addEventListener('click', (ev) => {
+      const link = ev.target instanceof Element ? ev.target.closest('.nav-links a') : null;
+      if (link) { nav.classList.remove('mobile-open'); toggle.setAttribute('aria-expanded', 'false'); }
+    });
+  }
+})();
 
 function init() {
   const stacksOnly = !!(FLAMEGRAPH && !METRICS && (!DATA.summary || !DATA.summary.spans));
@@ -5744,6 +6198,7 @@ function init() {
   drawAggregateBands();
   renderTailCohort();
   renderMetricsSmallMultiples();
+  renderMetricsArchive();
   renderMetricsStats();
   $('#heatMetric').addEventListener('change', drawHeatmap);
   const scatterCanvas = $('#scatter');
@@ -5783,7 +6238,18 @@ function init() {
   }, 140));
 }
 
-init();
+// ----------------------------- boot -----------------------------
+try {
+  init();
+} catch (error) {
+  console.error('report init failed:', error);
+  const shellFault = document.getElementById('runMetaRaw');
+  if (shellFault) {
+    shellFault.innerHTML = '<b style="color:#ff7a9c">报告渲染中断</b> · ' +
+      esc(error && error.message ? error.message : String(error)) +
+      ' · 已渲染部分保留，其余查看器不可用';
+  }
+}
 </script>
 </body>
 </html>
