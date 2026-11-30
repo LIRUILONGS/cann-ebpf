@@ -441,6 +441,13 @@ func Run(opts Options) (result *Result, retErr error) {
 	if consumeErr != nil && runErr == nil {
 		runErr = consumeErr
 	}
+	// Per-function counters answer "how many calls happened", which sampled
+	// spans cannot. Written next to the run so analyses can use true counts.
+	if bySlot, byErr := probeStatsBySlot(collection); byErr == nil && opts.OutputDir != "" {
+		writeProbeStatsFile(opts.OutputDir, bySlot, functions)
+	} else if byErr != nil {
+		result.Warnings = append(result.Warnings, "read probe stats per function: "+byErr.Error())
+	}
 	if stats, statsErr := readProbeStats(collection); statsErr == nil {
 		result.Stats = stats
 		if writer != nil {
@@ -496,6 +503,7 @@ func attachTargets(opts Options, collection *ebpf.Collection, functions []Functi
 	var attachments []Attachment
 	var warnings []string
 	functionLibraries := map[string]string{}
+	attachedPairs := map[string]struct{}{}
 	type cachedLibrary struct {
 		executable *link.Executable
 		symbols    []elfutil.Symbol
@@ -567,7 +575,13 @@ func attachTargets(opts Options, collection *ebpf.Collection, functions []Functi
 			if !ok {
 				continue
 			}
-			if _, done := attachedFunctions[fn.Name]; done {
+			// A function may be exported by several CANN libraries: 9.2 ships
+			// the real aclrt* implementations in libacl_rt.so while
+			// libascendcl.so re-exports the same names. Attaching only the
+			// first match silently produced zero hits when the process called
+			// the other copy, so every exporter is probed.
+			pairKey := fn.Name + "|" + path
+			if _, done := attachedPairs[pairKey]; done {
 				continue
 			}
 			entryName, exitName := programNames(fn)
@@ -602,8 +616,15 @@ func attachTargets(opts Options, collection *ebpf.Collection, functions []Functi
 			*links = append(*links, entry, exit)
 			linkMu.Unlock()
 			attachment.Entry, attachment.Exit = true, true
+			attachedPairs[pairKey] = struct{}{}
 			attachedFunctions[fn.Name] = struct{}{}
-			functionLibraries[fn.Name] = path
+			if previous, seen := functionLibraries[fn.Name]; seen && previous != path {
+				warnings = append(warnings, fmt.Sprintf(
+					"%s is exported by multiple libraries (%s, %s); all are probed",
+					fn.Name, previous, path))
+			} else if !seen {
+				functionLibraries[fn.Name] = path
+			}
 			attachments = append(attachments, attachment)
 		}
 	}

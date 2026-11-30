@@ -18,8 +18,16 @@ type LibraryFile struct {
 	Note     string    `json:"note,omitempty"`
 }
 
+// libraryMarkers select which mapped libraries are considered CANN runtime
+// libraries. They are matched as substrings against /proc/<pid>/maps.
+//
+// libacl_rt.so must be listed: CANN 9.2 ships the real aclrt* implementations
+// there while libascendcl.so only re-exports the same names. Missing it made
+// every aclrt launch probe attach to a copy that is never called, which surfaced
+// as "no kernel launches observed" on a device that was issuing ~500k per minute.
 var libraryMarkers = []string{
 	"libascendcl.so",
+	"libacl_rt.so",
 	"libruntime.so",
 	"libhccl.so",
 	"libmspti.so",

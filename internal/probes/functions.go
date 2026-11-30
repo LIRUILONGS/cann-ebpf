@@ -52,6 +52,14 @@ var supportedFunctions = []Function{
 	{ID: 35, Name: "HcclBroadcast", Category: "hccl"},
 	{ID: 36, Name: "HcclSend", Category: "hccl"},
 	{ID: 37, Name: "HcclRecv", Category: "hccl"},
+	// The launch path actually used by Orinfer with --graph full. Probing only
+	// aclrtLaunchKernel/rtKernelLaunch reported "no kernel launches" while the
+	// process issued ~500k of these per minute, which made a busy device look
+	// idle.
+	{ID: 38, Name: "aclrtLaunchKernelWithHostArgs", Category: "submit"},
+	{ID: 39, Name: "rtsLaunchKernelWithHostArgs", Category: "submit"},
+	{ID: 40, Name: "aclmdlRIExecuteAsync", Category: "submit"},
+	{ID: 41, Name: "rtModelExecute", Category: "submit"},
 }
 
 func SupportedFunctions() []Function {

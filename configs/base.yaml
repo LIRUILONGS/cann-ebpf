@@ -1,4 +1,4 @@
-apiVersion: cann-ebpf/v1
+﻿apiVersion: cann-ebpf/v1
 kind: Config
 metadata:
   name: base
@@ -26,6 +26,9 @@ spec:
     version: auto
     library_globs:
       - /usr/local/Ascend/**/lib64/libascendcl.so
+      # CANN 9.2 把 aclrt* 的实现放在 libacl_rt.so，libascendcl.so 只是同名再导出；
+      # 漏掉这一条会让 launch 探针挂到从不被调用的副本上，表现为"零命中"。
+      - /usr/local/Ascend/**/lib64/libacl_rt.so
       - /usr/local/Ascend/**/lib64/libruntime.so
       - /usr/local/Ascend/**/lib64/libhccl.so
     symbol_policy: fail_soft

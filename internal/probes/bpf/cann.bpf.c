@@ -546,5 +546,9 @@ CANN_PROBE(34, HcclReduceScatter)
 CANN_PROBE(35, HcclBroadcast)
 CANN_PROBE(36, HcclSend)
 CANN_PROBE(37, HcclRecv)
+CANN_PROBE(38, aclrtLaunchKernelWithHostArgs)
+CANN_PROBE(39, rtsLaunchKernelWithHostArgs)
+CANN_PROBE(40, aclmdlRIExecuteAsync)
+CANN_PROBE(41, rtModelExecute)
 
 char _license[] SEC("license") = "GPL";

@@ -1,4 +1,4 @@
-apiVersion: cann-ebpf/v1
+﻿apiVersion: cann-ebpf/v1
 kind: Profile
 metadata:
   name: orinfer
@@ -69,6 +69,12 @@ spec:
         - rtKernelLaunch
         - rtKernelLaunchWithFlagV2
         - rtMemcpyAsync
+        # Orinfer --graph full 实际走的发射路径；不加这几条时窗口里
+        # 一个 launch 都看不到，而进程每分钟实际下发几十万次。
+        - aclrtLaunchKernelWithHostArgs
+        - rtsLaunchKernelWithHostArgs
+        - aclmdlRIExecuteAsync
+        - rtModelExecute
       # C：HCCL host 入队；设备侧 activity 需要 M3 的 msPTI。
       hccl:
         - HcclAllReduce

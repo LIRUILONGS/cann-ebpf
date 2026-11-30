@@ -200,8 +200,8 @@ func TestOptionsRejectDuplicatePID(t *testing.T) {
 
 func TestSupportedFunctionsAreContiguous(t *testing.T) {
 	functions := SupportedFunctions()
-	if len(functions) != 37 {
-		t.Fatalf("supported functions = %d, want 37", len(functions))
+	if len(functions) != 41 {
+		t.Fatalf("supported functions = %d, want 41", len(functions))
 	}
 	for i, fn := range functions {
 		if fn.ID != uint32(i+1) {
