@@ -1,4 +1,4 @@
-groups:
+﻿groups:
   - name: cann-ebpf
     rules:
       - alert: CannEbpfDroppedEvents
@@ -66,6 +66,17 @@ groups:
           summary: "HCCS lane {{ $labels.lane }} 出现重传/错误"
           description: "retry/error 应长期为 0；非 0 优先查链路与光模块，不要先怀疑业务。"
 
+      # HCCS lane counters are cleared by the firmware individually and then grow
+      # from zero again (measured: ~8% of lane samples over 95s). A single reset
+      # is normal; repeated resets on one lane mean its statistics are unreliable.
+      - alert: CannEbpfHccsCounterResetFrequent
+        expr: increase(npu_hccs_counter_reset_total[15m]) >= 3
+        for: 5m
+        labels:
+          severity: info
+        annotations:
+          summary: "HCCS lane {{ $labels.lane }}（{{ $labels.device }}）15 分钟内计数被清零 {{ $value }} 次"
+          description: "该 lane 的累计量不可跨窗口直接比较；速率类判据需以本告警为反证条件。"
       - alert: CannEbpfPlatformInfoMissing
         expr: absent(npu_platform_info)
         for: 15m

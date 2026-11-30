@@ -21,6 +21,10 @@ type NPUSmiHCCSSource struct {
 	Every    time.Duration
 	Deadline time.Duration
 	Runner   CommandRunner
+
+	// lastCounters remembers each lane counter across samples so a reset can be
+	// reported instead of turning into a bogus delta.
+	lastCounters map[string]int64
 }
 
 func NewNPUSmiHCCSSource(command string, devices []int, interval, timeout time.Duration) *NPUSmiHCCSSource {
@@ -71,7 +75,8 @@ func (s *NPUSmiHCCSSource) Collect(ctx context.Context) ([]Point, []string, erro
 			// A cancelled context means the sampling window closed while this
 			// device was still being queried; that is shutdown, not a fault.
 			if ctx.Err() != nil {
-				return hardwareSamplesToPoints("npu-smi", samples), warnings, nil
+				points := hardwareSamplesToPoints("npu-smi", samples)
+				return append(points, s.detectHCCSCounterResets(samples)...), warnings, nil
 			}
 			warnings = append(warnings, fmt.Sprintf("npu-smi -t hccs -i %d -c 0: %v", device, err))
 			continue
@@ -87,5 +92,6 @@ func (s *NPUSmiHCCSSource) Collect(ctx context.Context) ([]Point, []string, erro
 	if len(samples) == 0 {
 		return nil, warnings, fmt.Errorf("npu-smi hccs: no device metrics parsed")
 	}
-	return hardwareSamplesToPoints("npu-smi", samples), warnings, nil
+	points := hardwareSamplesToPoints("npu-smi", samples)
+	return append(points, s.detectHCCSCounterResets(samples)...), warnings, nil
 }

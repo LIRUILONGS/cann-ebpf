@@ -212,11 +212,27 @@
 | 驱动指标挤占预算 | driver 7502 条吃掉上限，其他来源被砍 | 每个 (handler,cmd,tid,fd,cgroup) 一条序列 | 报告层折叠 `tid/fd/cgroup/signature`（counter 求和、gauge 取最大）：eligible 9898 → 2781，**零截断** |
 | npu-smi 源取消噪声 | 采样结束报 `context canceled` | 未区分取消 | 取消时直接返回已采数据，不告警 |
 
-### 11.2 新发现的真实数据异常（未修，已由规则捕获）
+### 11.2 HCCS 计数器回退：实测结论与处理
 
-`npu-smi info -t hccs` 偶尔返回**单调回退**的 lane 计数：一次 24s 采样中 336 条序列有 4 条出现
-（如 NPU-3 lane 3 的 rx_bytes 从 85.6 GB 回落到 250 MB）。最可能是两次采样之间 **lane 序号发生错位**
-（数组长度/顺序变化），导致同一序号对应到不同物理 lane。
+原始现象：`npu-smi info -t hccs` 的 lane 计数偶尔回退（如 rx_bytes 从 85.6 GB 掉到 250 MB）。
 
-这会让该窗口的增量失去意义。`analytics --verdicts` 的 `counter_reset` 会显式报出，不会静默当成下降。
-后续应改为按 `link_lane` 等稳定标识对齐，而不是数组下标。
+**先验证了"lane 序号错位"这个假设，结论是不成立**：
+
+- 连续 12 次采样中，9 个数组（lane mode / link lane list / link speed / tx/rx packets/bytes / retry / error）
+  **长度恒为 7**，不存在长度变化导致的错位；
+- `link lane list` 在这台机器上**全部是 `1111`**，没有任何可用于重新对齐的稳定标识；
+- 回退后的数值**从 0 重新单调增长且不再回到原值**，说明是计数器被清零，而不是读到了别的 lane。
+
+实测（CPU 侧 95 秒、8 卡）：**40 次 reset / 504 个 lane 采样（约 8%）**，字节与包计数成对出现，
+符合 lane 级清零。
+
+因此处理方式是"如实暴露"而不是"换对齐键"：
+
+- 采集端新增 `npu_hccs_counter_reset_total{device,lane,metric}`，每检测到一次回退计数 +1；
+- 原始计数照常输出，不修正、不补值；
+- `analytics --verdicts` 的 `counter_reset` 继续标注受影响窗口；
+- 告警 `CannEbpfHccsCounterResetFrequent`：同一 lane 15 分钟内清零 ≥3 次即提示该 lane 的
+  累计量不可跨窗口比较。
+
+**对使用者的含义**：HCCS 的 bytes/packets 不适合当长期累计量（如"总流量"）；看速率时要意识到
+reset 窗口的增量不可信，应结合上述指标判断。
