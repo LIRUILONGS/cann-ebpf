@@ -637,12 +637,35 @@ cann-ebpf analytics --input met --verdicts --window 20s
 
 ### 结论
 
-**瓶颈在提交与调度粒度，不在算力、显存带宽或排队。**
+**瓶颈不是算力、显存带宽或排队，而是同步与跨卡通信的单次延迟。**
 
-每生成 1 个 token 需要约 58 次 kernel launch、6.2 次 AllGather、7 次左右 memcpy，
-而单次拷贝中位只有 1.8 KB。设备被海量微小任务填满，时间耗在派发、事件记录与
-集合通信的间隙上，因此 AICore/AIVector/HBM 带宽三个利用率同时偏低；HBM 的 91%
-只是 KV cache 的容量水位（其中约 274 GB 已卸载到主机内存）。
+最初以为是"每 token 58 次 launch 太多"，把每类调用的实际耗时拆开之后，这个说法
+需要修正：kernel launch 每次只要 19 µs，几乎不构成成本；真正的开销是单次
+**1.87 ms 的 `aclrtRecordEvent`** 和单次 **3.03 ms 的 `HcclAllGather`**。
+也就是说设备大部分时间在等事件和等集合通信，而不是在等计算——这正好解释了
+"AICore/AIVector/HBM 带宽三个利用率同时偏低"。
+
+HBM 的 91% 只是 KV cache 的容量水位（其中约 274 GB 已卸载到主机内存），与带宽无关。
+
+### 成本拆解：真正的开销不在 launch，而在事件记录与集合通信
+
+把 submit 探针改成全采样（`sample_rate 1`、不限最小耗时）跑 64 秒，得到 247 万条 span，
+再乘上 `probe_stats.json` 的真实调用速率，就能算出每类 API 在 host 上占用多少时间：
+
+| API | 速率 | p50 | 折合占用 |
+|---|---:|---:|---:|
+| `aclrtLaunchKernelWithHostArgs` | 15,284 /s | **19.2 µs** | 0.29 核 |
+| `aclrtMemcpyAsync` | 4,820 /s | 20.1 µs | 0.10 核 |
+| **`aclrtRecordEvent`** | 4,280 /s | **1,868 µs** | **8.00 核** |
+| **`HcclAllGather`** | 1,772 /s | **3,034 µs** | **5.38 核** |
+| `aclmdlRIExecuteAsync` | 101 /s | 30.3 µs | 0.00 核 |
+
+结论修正：**kernel launch 本身很便宜（19 µs），不是瓶颈**；真正吃掉时间的是
+单次 1.87 ms 的事件记录和单次 3.03 ms 的 AllGather。按每 token 约 58 次 launch 折算，
+该窗口约 264 tok/s，对应每 token **约 16 次事件记录、约 6.7 次 AllGather**——
+也就是每生成一个 token，要在同步与跨卡通信上排掉几十毫秒。
+
+这解释了为什么 kernel 数很多却"看起来没在算"：设备在等事件和集合通信，而不是在等计算。
 
 ### 定位过程中修掉的三个工具盲区
 
@@ -676,6 +699,8 @@ cann-ebpf analytics --input met --verdicts --window 20s
 
 | 假设 | 调整 | 预期观察 |
 |---|---|---|
+| 事件记录过慢（1.87 ms/次） | 确认是否可用更粗粒度的事件或减少 record/wait 对数；`HCCL_OP_EXPANSION_MODE=AIV` 是否相关 | `aclrtRecordEvent` 速率或 p50 下降 |
+| 集合通信逐层同步 | 增大 batch、合并 AllGather，或调整 TP/EP 划分 | `HcclAllGather` 次数/token 与 p50 下降 |
 | 图未复用导致逐 kernel 下发 | 确认 `--graph full` 的图命中率；若每步重建，则图执行退化为逐算子发射 | launch/token 下降、`destroyEvent` 速率下降 |
 | 批处理过小 | 提高并发 batch（`--max-active-requests` 已有 64，实际 30 左右） | launch/token 下降、tok/s 上升 |
 | 集合通信过密 | 合并 AllGather 或增大 batch | `HcclAllGather` 次数/token 下降 |
