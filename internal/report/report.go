@@ -92,8 +92,15 @@ type Data struct {
 	Device      *DeviceData     `json:"device,omitempty"`
 	Hardware    HardwareData    `json:"hardware"`
 	Metrics     *MetricsData    `json:"metrics,omitempty"`
-	Warnings    []string        `json:"warnings"`
-	Notes       []string        `json:"notes"`
+	// Verdicts are the diagnose conclusions; rendered at the top of the page so
+	// the reading order is "what was concluded" before "here is the evidence".
+	Verdicts []diagnose.Verdict `json:"verdicts,omitempty"`
+	// ProbeStats carries per-function call counts measured inside the BPF probe,
+	// which sampling cannot distort. Rendered as the submission-path table.
+	ProbeStats       []ProbeStatRow `json:"probe_stats,omitempty"`
+	ProbeStatsWindow float64        `json:"probe_stats_window_s,omitempty"`
+	Warnings         []string       `json:"warnings"`
+	Notes            []string       `json:"notes"`
 }
 
 type RunInfo struct {
@@ -408,6 +415,8 @@ func Build(in *diagnose.Input, opts Options) (Data, error) {
 	}
 	data.ViewsV2 = buildViewsV2ForData(&data, in, nil, opts)
 	data.Warnings = appendOffCPUTruncationWarning(data.Warnings, data.ViewsV2, opts)
+	data.Verdicts = buildReportVerdicts(in, opts)
+	data.ProbeStats, data.ProbeStatsWindow = loadProbeStats(in.Path)
 	return data, nil
 }
 

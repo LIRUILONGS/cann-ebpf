@@ -548,6 +548,10 @@ function buildCharts(DATA) {
         { title: '链路状态', match: /healthy|status|lane_mode|mode|state|speed|width/i },
         { title: '链路流量', match: /bytes|packets|pkt|throughput|bandwidth|rx|tx/i },
         { title: '链路错误', match: /error|err|retry|crc|drop|timeout/i },
+        { title: 'ECC / PCIe / 健康', match: /ecc|pcie|health|row_remap|isolat/i },
+        { title: '温度 / 传感器', match: /temp|sensor|thermal|sfp|ndie|soc/i },
+        { title: '拓扑 / CPU 亲和', match: /topo|topology|affinity|cpus/i },
+        { title: '进程显存', match: /process_memory/i },
       ],
     },
     {
@@ -614,6 +618,37 @@ function buildCharts(DATA) {
         { title: '磁盘 / IO 压力', match: /disk|io|writeback|dirty/i },
         { title: '网络', match: /network|net|receive|transmit/i },
       ],
+    },
+    {
+      id: 'aicore',
+      no: '8',
+      kicker: 'msprof system profiling · 设备侧按核采样',
+      title: 'AI Core 逐核（msprof）',
+      mode: 'card',
+      match: /msprof/i,
+      note:
+        'msprof sample-based 采集，**设备级聚合、无法归因到单个请求或 PID**。' +
+        'Cube 侧看 mac 与 mte2 的比例：mte2 高而 mac 低说明在等数据；向量核 memory_bound 大于 1.5 表示访存受限。' +
+        '若所有 pipe 都低于 0.7，说明没有 pipe 被填满，问题在算子粒度而不是带宽。',
+      dims: ['core'],
+      subs: [
+        { title: 'Cube 流水（mac/scalar/mte1/mte2/fixpipe）', match: /mac|scalar|mte1|mte2|fixpipe/i },
+        { title: '取指与指令缓存', match: /icache|instruction/i },
+        { title: 'Vector Core', match: /vector/i },
+      ],
+    },
+    {
+      id: 'platform',
+      no: '9',
+      kicker: '版本矩阵 · 兼容性前置条件',
+      title: '平台版本',
+      mode: 'card',
+      match: /platform/i,
+      note:
+        'driver / firmware / ascendhal / kernel / 架构。**跨版本的数据不可直接比较**；' +
+        '缺失字段表示该主机没有对应文件，不是空串。',
+      dims: [],
+      subs: [{ title: '版本矩阵', match: /./ }],
     },
   ];
 
@@ -761,6 +796,59 @@ CHARTS.forEach((c, i) => { c.id = "c" + i; });
   let cursor = 0;
   number = 0;
   const blocks = [];
+
+  /* 判定（来自 diagnose）：先给结论，再看图表 */
+  if (Array.isArray(DATA.verdicts) && DATA.verdicts.length) {
+    const sevOf = (v) => {
+      const s = String(v || '').toLowerCase();
+      if (s.indexOf('stalled') >= 0 || s.indexOf('storm') >= 0 || s.indexOf('error') >= 0) return 'critical';
+      if (s.indexOf('unknown') >= 0) return 'info';
+      return 'warn';
+    };
+    let vhtml =
+      '<h2 id="s-verdicts">判定</h2>' +
+      '<div class="kicker">来自 cann-ebpf diagnose · 与命令行结论一致</div>' +
+      '<div class="snote">每条判定都附带证据与反证条件；反证成立时不要采信该结论。</div>' +
+      '<div class="vlist">';
+    for (const v of DATA.verdicts) {
+      const ev = (v.evidence || []).map((e) => esc(e)).join(' · ');
+      const ce = (v.counter_evidence || []).map((e) => esc(e)).join(' · ');
+      vhtml +=
+        '<div class="vcard ' + sevOf(v.verdict) + '">' +
+        '<div class="vname">' + esc(v.verdict) +
+        '<span>' + (v.confidence != null ? Number(v.confidence).toFixed(2) : '') + '</span></div>' +
+        '<div class="vreason">' + esc(v.reason) + '</div>' +
+        (ev ? '<div class="vev">证据：' + ev + '</div>' : '') +
+        (ce ? '<div class="vce">反证：' + ce + '</div>' : '') +
+        '</div>';
+    }
+    vhtml += '</div>';
+    blocks.push(vhtml);
+  }
+
+  /* 提交路径（probe_stats）：真实调用次数，不受 span 采样影响 */
+  if (Array.isArray(DATA.probe_stats) && DATA.probe_stats.length) {
+    const win = Number(DATA.probe_stats_window_s || 0);
+    let thtml =
+      '<h2 id="s-probestats">提交路径</h2>' +
+      '<div class="kicker">probe_stats · 探针内计数，不受 span 采样影响</div>' +
+      '<div class="snote">span 有采样（submit 为 1/64 且只留 ≥500µs），所以「span 条数」不能当调用次数用。' +
+      (win > 0 ? '本表按 ' + win.toFixed(1) + ' 秒窗口折算速率。' : '') +
+      '</div>' +
+      '<table class="ptable"><thead><tr><th>函数</th><th>类别</th><th>调用次数</th><th>速率</th><th>落成 span</th></tr></thead><tbody>';
+    for (const r of DATA.probe_stats) {
+      const rate = Number(r.rate_per_second || 0);
+      thtml +=
+        '<tr><td><code>' + esc(r.function) + '</code></td>' +
+        '<td>' + esc(r.category || '') + '</td>' +
+        '<td>' + Number(r.entries || 0).toLocaleString('en-US') + '</td>' +
+        '<td>' + (rate >= 1000 ? (rate / 1000).toFixed(1) + 'k/s' : rate.toFixed(0) + '/s') + '</td>' +
+        '<td>' + Number(r.emitted || 0).toLocaleString('en-US') + '</td></tr>';
+    }
+    thtml += '</tbody></table>';
+    blocks.push(thtml);
+  }
+
   for (const section of REPORT.sections) {
     const list = CHARTS.filter((ch) => ch.section === section.id);
     if (!list.length) continue;
@@ -793,6 +881,16 @@ CHARTS.forEach((c, i) => { c.id = "c" + i; });
   /* 图例：滚动加载前就知道每张图是什么 */
   const style = document.createElement('style');
   style.textContent =
+    '.vlist{display:flex;flex-direction:column;gap:8px;margin:10px 0 18px}' +
+    '.vcard{border-left:3px solid #4cc9f0;background:#111a26;padding:10px 12px;border-radius:6px}' +
+    '.vcard.warn{border-left-color:#ffb703}.vcard.critical{border-left-color:#ff6b6b}.vcard.info{border-left-color:#7890ae}' +
+    '.vname{font-weight:600;color:#9fe8ff;font-size:12.5px;display:flex;gap:8px;align-items:baseline}' +
+    '.vname span{color:#7890ae;font-weight:400;font-size:10.5px}' +
+    '.vreason{color:#cfe3f5;font-size:12px;margin-top:3px}' +
+    '.vev,.vce{color:#7890ae;font-size:11px;margin-top:4px}.vce{color:#b08968}' +
+    '.ptable{width:100%;border-collapse:collapse;font-size:11.5px;margin:8px 0 18px}' +
+    '.ptable th,.ptable td{border-bottom:1px solid #1c2a3a;padding:4px 8px;text-align:left}' +
+    '.ptable th{color:#7890ae;font-weight:500}.ptable code{color:#9fe8ff}' +
     '.kicker{color:#4cc9f0;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;margin:6px 0 2px}' +
     'h3.sub{display:flex;align-items:baseline;gap:8px;font-size:13px;font-weight:600;color:#9fe8ff;margin:16px 0 6px;padding-left:8px;border-left:3px solid #4cc9f0}' +
     'h3.sub span{color:#7890ae;font-size:10.5px;font-weight:400}' +

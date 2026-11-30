@@ -1,4 +1,4 @@
-﻿# cann-ebpf
+# cann-ebpf
 
 CANN / vLLM-Ascend 的**主机侧只读观测工具**：用 eBPF uprobe 记录主机侧 CANN 调用和阻塞，用 `sample` 采指标，用 `report` 生成离线 HTML。
 
@@ -792,6 +792,15 @@ msprof 采样窗口对齐 token 吞吐：
 
 `device_pipes_underutilized` 会同时给出三条反证（采样低估、小 batch、需要 op 级时间线），
 避免把"最忙的 pipe"误读成"瓶颈 pipe"。
+
+报告侧同步做了适配，新增四个区块：
+
+| 区块 | 内容 | 为什么必须有 |
+|---|---|---|
+| **判定** | diagnose 的结论 + 证据 + 反证 | 之前报告只有图、没有结论，读者要自己猜 |
+| **提交路径** | `probe_stats` 的真函数调用次数与速率 | span 有 1/64 采样，条数不能当调用次数 |
+| **AI Core 逐核（msprof）** | 每核 mac/mte2/icache/vector 曲线 | 否则设备侧指标会被静默丢弃（没有匹配的区块规则） |
+| **平台版本** | driver/firmware/ascendhal/kernel | 跨版本数据不可比，需随报告留证 |
 
 ### 待验证的优化（需要重启服务，尚未执行）
 
