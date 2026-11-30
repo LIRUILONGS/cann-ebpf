@@ -32,6 +32,71 @@ CANN / vLLM-Ascend 的**主机侧只读观测工具**：用 eBPF uprobe 记录�
 - 看 HBM/AICore/功耗/温度/ECC/PCIe 等硬件状态；
 - 把一次 run 的 span、指标、火焰图合成离线 HTML，事后分析。
 
+## 架构
+
+```mermaid
+flowchart TB
+  subgraph collect["采集层（一次 run，进程内）"]
+    direction LR
+    E1["host uprobe<br/>37 个 CANN 函数"]
+    E2["驱动 kprobe<br/>32 个探针"]
+    E3["tracepoint<br/>ioctl / mmap / futex / sched"]
+    E4["perf_event<br/>内核栈采样"]
+    X1["npu-smi<br/>info / ext / hccs / sensors / topo"]
+    X2["DCMI helper<br/>dcmi_probe"]
+    X3["msprof<br/>system profiling"]
+    X4["procfs / sysfs"]
+    X5["Prometheus scrape"]
+  end
+
+  subgraph model["数据模型"]
+    direction LR
+    M1["Span<br/>cann.span.v1"]
+    M2["Point<br/>cann.metrics.v1"]
+    M3["Sample<br/>cann.hardware.v1"]
+  end
+
+  subgraph store["存储（文件系统，无索引）"]
+    S1[("runs/&lt;run-id&gt;/<br/>manifest.json · spans.jsonl<br/>metrics.jsonl · device.jsonl<br/>pidmap.json · stacks.folded")]
+  end
+
+  subgraph analyze["分析层（每次全量重算）"]
+    direction LR
+    A1["diagnose<br/>spans → verdicts"]
+    A2["report<br/>→ 单文件 HTML"]
+    A3["analytics<br/>窗口分位/速率<br/>cann.observation.v1"]
+    A4["export<br/>→ Prometheus 文本"]
+  end
+
+  O1["离线 HTML 报告"]
+  O2["Prometheus /metrics"]
+  O3["CSV / JSON"]
+
+  E1 --> M1
+  E2 --> M2
+  E3 --> M2
+  E4 --> S1
+  X1 --> M3
+  X2 --> M3
+  X3 --> M2
+  X4 --> M2
+  X5 --> M2
+  M3 --> M2
+  M1 --> S1
+  M2 --> S1
+  S1 --> A1
+  S1 --> A2
+  S1 --> A3
+  S1 --> A4
+  A1 --> A4
+  A2 --> O1
+  A3 --> O3
+  A4 --> O2
+```
+
+所有子命令（共 14 个）各自独立、跑完即退出；主流程是：`discover` / `preflight` / `pids` → 采集 `attach` / `trace` / `stacks` / `sample` → 分析 `diagnose` / `report` / `analytics` / `metrics`。
+细节、每层职责与当前短板见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
+
 ## 运行环境
 
 ### 构建环境
