@@ -679,8 +679,21 @@ cann-ebpf analytics --input met --verdicts --window 20s
 | 批处理过小 | 提高并发 batch（`--max-active-requests` 已有 64，实际 30 左右） | launch/token 下降、tok/s 上升 |
 | 集合通信过密 | 合并 AllGather 或增大 batch | `HcclAllGather` 次数/token 下降 |
 
-验证方式：同一套 90 秒观测 + `probe_stats.json` + token 计数做 A/B，不需要新工具。
-每次只改一个变量，跑完立即回滚并确认恢复到基线。
+验证方式已经工具化，不需要手写对比脚本：
+
+```bash
+# 两次 run 各自的 probe_stats.json + manifest.json 即可对比，按速率归一
+cann-ebpf compare --baseline /tmp/ab-baseline-run --candidate /tmp/ab-mtp-cap8-run \
+  --baseline-metrics /tmp/ab-baseline-met --candidate-metrics /tmp/ab-mtp-cap8-met
+```
+
+输出 `launch/s`、`collective/s`、`memcpy/s`、`handle churn/s`、`tokens/s`、`tokens per launch`
+的基线与候选倍率。之所以按速率而不是计数比较：两次 run 的时长几乎不会相同，
+直接比 entries 会把"跑得久"误读成"做得更多"。
+
+单变量改配置并重启的剧本在 `scripts/ab-orinfer.sh`，它带三道闸（`--yes`、
+`AB_AUTHORIZED=1`、交互确认），未授权时直接拒绝执行；执行完会自动恢复
+`start-orinfer.sh` 并重启回基线。
 
 
 ## 安全与权限
