@@ -665,6 +665,7 @@ func consumeRing(reader *ringbuf.Reader, functionLibraries map[string]string, wr
 			Phase:      "host",
 		}
 		applyBlockingSample(&span, event)
+		applyMemcpySample(&span, event)
 		if contextFeed != nil {
 			span = contextFeed.Enrich(span)
 		} else {

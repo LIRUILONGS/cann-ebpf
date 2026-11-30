@@ -38,6 +38,11 @@ type rawSpanEvent struct {
 	Flags    uint32
 	OffCPUNS uint64
 	FutexNS  uint64
+	// Size and Kind are only meaningful for the memcpy-family probes
+	// (aclrtMemcpyAsync / rtMemcpyAsync); elsewhere they are zero.
+	Size     uint64
+	Kind     uint32
+	Reserved uint32
 }
 
 func decodeSpanEvent(sample []byte) (rawSpanEvent, error) {

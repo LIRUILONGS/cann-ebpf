@@ -171,6 +171,7 @@ func EvaluateCounters(rows []Row) []Verdict {
 // Evaluate runs every rule and returns the verdicts ordered by severity.
 func Evaluate(rows []Row) []Verdict {
 	verdicts := append(EvaluateHCCS(rows), EvaluateCounters(rows)...)
+	verdicts = append(verdicts, EvaluateStall(rows)...)
 	rank := map[string]int{SeverityCritical: 0, SeverityWarning: 1, SeverityInfo: 2}
 	sort.SliceStable(verdicts, func(i, j int) bool {
 		if rank[verdicts[i].Severity] != rank[verdicts[j].Severity] {
@@ -179,4 +180,57 @@ func Evaluate(rows []Row) []Verdict {
 		return verdicts[i].Code < verdicts[j].Code
 	})
 	return verdicts
+}
+
+// stallMinCoverageS is the observation span below which a zero token delta is
+// not yet meaningful.
+const stallMinCoverageS = 15.0
+
+// EvaluateStall detects an engine that reports work in flight but produces no
+// tokens.
+//
+// Observed in production: requests_running stayed at 30 while
+// generated_tokens_total did not advance for 15s, no submit-class host call was
+// issued, and the compute pipes idled. That is a stall, not slow inference, and
+// it is the one shape a utilization dashboard cannot distinguish from "idle
+// because nothing to do".
+func EvaluateStall(rows []Row) []Verdict {
+	var running float64
+	var tokenDelta float64
+	var coverageS float64
+	for _, row := range rows {
+		windowS := float64(row.WindowEndNS-row.WindowStartNS) / 1e9
+		if windowS > coverageS {
+			coverageS = windowS
+		}
+		switch row.Metric {
+		case "orinfer_requests_running":
+			if v, ok := row.Percentiles["p50"]; ok && v > running {
+				running = v
+			}
+			if row.Max > running {
+				running = row.Max
+			}
+		case "orinfer_generated_tokens_total":
+			tokenDelta += row.Delta
+		}
+	}
+	if running <= 0 || tokenDelta > 0 || coverageS < stallMinCoverageS {
+		return nil
+	}
+	return []Verdict{{
+		Code:       "engine_stalled",
+		Severity:   SeverityCritical,
+		Summary:    fmt.Sprintf("引擎报告 %.0f 个请求在跑，但 %.0fs 内没有产出任何 token", running, coverageS),
+		Confidence: "high",
+		Evidence: []Evidence{
+			{Name: "requests_running", Value: running},
+			{Name: "generated_tokens_delta", Value: tokenDelta},
+			{Name: "coverage_seconds", Value: coverageS, Threshold: stallMinCoverageS},
+		},
+		CounterEvidence: []string{
+			"若这些请求都处于极长的 prefill 阶段且未进入 decode，token 计数本就不会增长；需用 prompt_tokens 增量排除",
+			"若 generated_tokens_total 只在请求完成时才累加，则长请求期间为 0 属正常；该口径需按服务实现确认",
+		},
+	}}
 }

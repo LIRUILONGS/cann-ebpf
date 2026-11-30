@@ -89,14 +89,14 @@ func TestResolveHardwareMode(t *testing.T) {
 func TestDecodeSpanEvent(t *testing.T) {
 	want := rawSpanEvent{
 		StartNS: 100, DurNS: 25, PID: 42, TID: 43, Function: 7, Flags: blockingFlagOffCPU,
-		OffCPUNS: 10, FutexNS: 4,
+		OffCPUNS: 10, FutexNS: 4, Size: 4096, Kind: 2,
 	}
 	var buf bytes.Buffer
 	if err := binary.Write(&buf, binary.LittleEndian, want); err != nil {
 		t.Fatal(err)
 	}
-	if buf.Len() != 48 {
-		t.Fatalf("encoded span event = %d bytes, want 48", buf.Len())
+	if buf.Len() != 64 {
+		t.Fatalf("encoded span event = %d bytes, want 64", buf.Len())
 	}
 	got, err := decodeSpanEvent(buf.Bytes())
 	if err != nil {

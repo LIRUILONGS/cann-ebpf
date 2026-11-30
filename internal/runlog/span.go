@@ -89,7 +89,12 @@ type Span struct {
 	// not measured for that span; a non-nil zero means it was measured as zero.
 	// They are evidence about the calling thread only and must not be read as
 	// device execution time.
-	OffCPUNS      *int64            `json:"offcpu_ns,omitempty"`
+	OffCPUNS *int64 `json:"offcpu_ns,omitempty"`
+	// SizeBytes and MemcpyKind are set only for the memcpy-family APIs
+	// (aclrtMemcpyAsync / rtMemcpyAsync). A nil SizeBytes means the size was not
+	// captured for that span, which is distinct from a zero-byte copy.
+	SizeBytes     *int64            `json:"size_bytes,omitempty"`
+	MemcpyKind    *int32            `json:"memcpy_kind,omitempty"`
 	FutexNS       *int64            `json:"futex_ns,omitempty"`
 	Ret           *int64            `json:"ret,omitempty"`
 	Phase         string            `json:"phase,omitempty"`

@@ -1,4 +1,4 @@
-// Minimal self-contained CANN host-side probes.
+﻿// Minimal self-contained CANN host-side probes.
 // Build: clang --target=bpfel -mcpu=v1 -O2 -g -c this.c -o cann.bpf.o
 // The target only needs the BPF instruction set (host is aarch64 LE).
 
@@ -32,6 +32,11 @@ struct inflight_key {
 
 struct inflight_value {
 	__u64 start_ns;
+	/* size/kind are only filled for the memcpy-family probes; they stay 0
+	 * elsewhere so an older reader sees the same shape. */
+	__u64 size;
+	__u32 kind;
+	__u32 pad;
 };
 
 struct span_event {
@@ -43,7 +48,21 @@ struct span_event {
 	__u32 flags;
 	__u64 offcpu_ns;
 	__u64 futex_ns;
+	__u64 size;
+	__u32 kind;
+	__u32 pad2;
 };
+
+/* arm64 user_pt_regs: x0..x30, sp, pc, pstate. */
+struct arm64_user_regs {
+	__u64 regs[31];
+	__u64 sp;
+	__u64 pc;
+	__u64 pstate;
+};
+
+#define FUNC_ACLRT_MEMCPY_ASYNC 26
+#define FUNC_RT_MEMCPY_ASYNC 30
 
 struct probe_cfg {
 	__u32 enabled;
@@ -277,7 +296,7 @@ static __always_inline void blocking_exit(__u32 tid, __u64 *offcpu_ns,
 	state->futex_acc = 0;
 }
 
-static __always_inline int on_entry(__u32 func_id)
+static __always_inline int on_entry(__u32 func_id, void *ctx)
 {
 	__u64 pid_tgid = bpf_get_current_pid_tgid();
 	if (!is_target_tgid())
@@ -290,6 +309,17 @@ static __always_inline int on_entry(__u32 func_id)
 	struct inflight_value value = {
 		.start_ns = bpf_ktime_get_ns(),
 	};
+	/* aclrtMemcpyAsync(void *dst, size_t destMax, const void *src,
+	 *                  size_t count, aclrtMemcpyKind kind, aclrtStream s)
+	 * => x3 = count, x4 = kind. rtMemcpyAsync uses the same arm64 layout.
+	 * Both were verified against the disassembly/ABI of CANN 9.2.0; the size
+	 * is reported as-is and never inferred.
+	 */
+	if (func_id == FUNC_ACLRT_MEMCPY_ASYNC || func_id == FUNC_RT_MEMCPY_ASYNC) {
+		struct arm64_user_regs *regs = (struct arm64_user_regs *)ctx;
+		value.size = regs->regs[3];
+		value.kind = (__u32)regs->regs[4];
+	}
 	struct probe_stats *stats = stats_value(func_id);
 	struct probe_cfg *cfg = cfg_value(func_id);
 
@@ -387,6 +417,8 @@ static __always_inline int on_exit(__u32 func_id)
 	}
 	event->offcpu_ns = offcpu_ns;
 	event->futex_ns = futex_ns;
+	event->size = value->size;
+	event->kind = value->kind;
 	bpf_ringbuf_submit(event, 0);
 
 	if (stats)
@@ -473,7 +505,7 @@ int on_futex_exit(void *ctx)
 
 #define CANN_PROBE(id, name)                                                    \
 	SEC("uprobe/enter_" #name)                                               \
-	int enter_##name(void *ctx) { return on_entry(id); }                      \
+	int enter_##name(void *ctx) { return on_entry(id, ctx); }                 \
 	SEC("uretprobe/exit_" #name)                                             \
 	int exit_##name(void *ctx) { return on_exit(id); }
 

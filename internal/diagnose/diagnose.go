@@ -428,6 +428,9 @@ func Build(in *Input, opts Options) (Report, error) {
 	aggregate(&report, matched, opts)
 	report.Blocking = buildBlocking(matched, opts)
 	report.Verdicts = buildVerdicts(report.Blocking, opts)
+	// Workload-shape rules are additive: they describe what the traffic did,
+	// not whether blocking was measured.
+	report.Verdicts = append(report.Verdicts, buildWorkloadVerdicts(matched, report.Window.DurationNS)...)
 	if verdict, ok := hbmPressureVerdict(report.Hardware, matched, opts); ok {
 		report.Verdicts = append(report.Verdicts, verdict)
 	}

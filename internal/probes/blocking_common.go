@@ -71,6 +71,26 @@ func resolveBlocking(profile *config.Document, mode BlockingMode) (offcpu, futex
 // applyBlockingSample copies measured off-CPU/futex values into a span. A value
 // is only attached when the matching probe actually ran, so an absent pointer
 // means "not measured" rather than "measured zero".
+// memcpyAPIs are the only functions whose size/kind arguments are captured. The
+// event carries zeros everywhere else, so this list is the guard against
+// attributing a made-up size to an unrelated call.
+var memcpyAPIs = map[string]bool{
+	"aclrtMemcpyAsync": true,
+	"rtMemcpyAsync":    true,
+}
+
+// applyMemcpySample records the byte count and direction for a memcpy span.
+// Size is reported as captured; it is never inferred from the duration.
+func applyMemcpySample(span *runlog.Span, event rawSpanEvent) {
+	if !memcpyAPIs[span.Function] {
+		return
+	}
+	size := int64(event.Size)
+	kind := int32(event.Kind)
+	span.SizeBytes = &size
+	span.MemcpyKind = &kind
+}
+
 func applyBlockingSample(span *runlog.Span, event rawSpanEvent) {
 	if event.Flags&blockingFlagOffCPU != 0 {
 		v := int64(event.OffCPUNS)

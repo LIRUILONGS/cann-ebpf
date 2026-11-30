@@ -87,3 +87,44 @@ func TestEvaluateOrdersBySeverity(t *testing.T) {
 		t.Fatalf("critical must sort first, got %s", verdicts[0].Severity)
 	}
 }
+
+// The production shape: requests_running>0 while generated_tokens_total does not
+// advance. A utilization view cannot tell this apart from "idle".
+func TestEvaluateStallFiresWhenTokensStopButRequestsRemain(t *testing.T) {
+	rows := []Row{
+		{Metric: "orinfer_requests_running", Kind: "gauge", Max: 30,
+			WindowStartNS: 0, WindowEndNS: 20 * 1e9},
+		{Metric: "orinfer_generated_tokens_total", Kind: "counter", Delta: 0,
+			WindowStartNS: 0, WindowEndNS: 20 * 1e9},
+	}
+	verdicts := EvaluateStall(rows)
+	if len(verdicts) != 1 || verdicts[0].Code != "engine_stalled" {
+		t.Fatalf("verdicts = %+v", verdicts)
+	}
+	if verdicts[0].Confidence != "high" || verdicts[0].Severity != SeverityCritical {
+		t.Fatalf("severity/confidence = %s/%s", verdicts[0].Severity, verdicts[0].Confidence)
+	}
+	if len(verdicts[0].CounterEvidence) == 0 {
+		t.Fatal("stall verdict must state the prefill/long-request alternative")
+	}
+}
+
+func TestEvaluateStallQuietWhenTokensProgress(t *testing.T) {
+	rows := []Row{
+		{Metric: "orinfer_requests_running", Kind: "gauge", Max: 30, WindowEndNS: 20 * 1e9},
+		{Metric: "orinfer_generated_tokens_total", Kind: "counter", Delta: 4263, WindowEndNS: 20 * 1e9},
+	}
+	if verdicts := EvaluateStall(rows); len(verdicts) != 0 {
+		t.Fatalf("unexpected verdicts: %+v", verdicts)
+	}
+}
+
+func TestEvaluateStallNeedsEnoughCoverage(t *testing.T) {
+	rows := []Row{
+		{Metric: "orinfer_requests_running", Kind: "gauge", Max: 30, WindowEndNS: 5 * 1e9},
+		{Metric: "orinfer_generated_tokens_total", Kind: "counter", Delta: 0, WindowEndNS: 5 * 1e9},
+	}
+	if verdicts := EvaluateStall(rows); len(verdicts) != 0 {
+		t.Fatal("a 5s window is too short to call a stall")
+	}
+}
