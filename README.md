@@ -637,35 +637,55 @@ cann-ebpf analytics --input met --verdicts --window 20s
 
 ### 结论
 
-**瓶颈不是算力、显存带宽或排队，而是同步与跨卡通信的单次延迟。**
+**瓶颈是设备侧的访存，不是 host、不是算力、也不是排队。**
 
-最初以为是"每 token 58 次 launch 太多"，把每类调用的实际耗时拆开之后，这个说法
-需要修正：kernel launch 每次只要 19 µs，几乎不构成成本；真正的开销是单次
-**1.87 ms 的 `aclrtRecordEvent`** 和单次 **3.03 ms 的 `HcclAllGather`**。
-也就是说设备大部分时间在等事件和等集合通信，而不是在等计算——这正好解释了
-"AICore/AIVector/HBM 带宽三个利用率同时偏低"。
+这个结论前后改过两次，过程本身有参考价值：
+
+1. 起初看"每 token 58 次 launch"，判断是算子碎片化 → 但没验证单次成本。
+2. 用慢尾样本误算成"事件记录 1.87 ms、吃掉 8 个核" → 全采样重测后推翻，host 合计 <1 核。
+3. 全采样 + msprof 设备侧 pipe 统计后确定：**mte2 搬入占 62%、mac 只占 13%，
+   向量核 memory_bound 2–3.5**，即算子访存受限，核在等数据。
 
 HBM 的 91% 只是 KV cache 的容量水位（其中约 274 GB 已卸载到主机内存），与带宽无关。
 
-### 成本拆解：真正的开销不在 launch，而在事件记录与集合通信
+### 成本拆解：先证伪"host 提交饱和"，再定位到设备侧访存
 
-把 submit 探针改成全采样（`sample_rate 1`、不限最小耗时）跑 64 秒，得到 247 万条 span，
-再乘上 `probe_stats.json` 的真实调用速率，就能算出每类 API 在 host 上占用多少时间：
+上一版把这个案例写成"事件记录 1.87 ms、集合通信 3.03 ms 吃掉 8 个核"，**这是错的**。
+错因很具体：`event`/`hccl` 探针的 profile 是 `min_duration_us: 1000`，我们只采到了
+**≥1 ms 的慢尾样本**，却把慢尾的 p50 当成全体均值去乘速率。把 submit/event/memory/
+sync/hccl 全部改成全采样（`sample_rate 1`、`min_duration_us 0`）重测 65 秒、407 万条 span：
 
-| API | 速率 | p50 | 折合占用 |
-|---|---:|---:|---:|
-| `aclrtLaunchKernelWithHostArgs` | 15,284 /s | **19.2 µs** | 0.29 核 |
-| `aclrtMemcpyAsync` | 4,820 /s | 20.1 µs | 0.10 核 |
-| **`aclrtRecordEvent`** | 4,280 /s | **1,868 µs** | **8.00 核** |
-| **`HcclAllGather`** | 1,772 /s | **3,034 µs** | **5.38 核** |
-| `aclmdlRIExecuteAsync` | 101 /s | 30.3 µs | 0.00 核 |
+| API | 速率 | p50 | 均值 | 折合占用 |
+|---|---:|---:|---:|---:|
+| `aclrtLaunchKernelWithHostArgs` | 24.2k /s | 17.4 µs | 19.0 µs | 0.46 核 |
+| `aclrtMemcpyAsync` | 5.5k /s | 19.4 µs | 21.5 µs | 0.12 核 |
+| `aclrtRecordEvent` | 6.8k /s | 10.5 µs | 12.1 µs | 0.08 核 |
+| `HcclAllGather` | 2.6k /s | 73.8 µs | 88.1 µs | 0.23 核 |
+| `aclrtSynchronizeStreamWithTimeout` | 0.3k /s | 3.6 µs | 41.6 µs | 0.01 核 |
 
-结论修正：**kernel launch 本身很便宜（19 µs），不是瓶颈**；真正吃掉时间的是
-单次 1.87 ms 的事件记录和单次 3.03 ms 的 AllGather。按每 token 约 58 次 launch 折算，
-该窗口约 264 tok/s，对应每 token **约 16 次事件记录、约 6.7 次 AllGather**——
-也就是每生成一个 token，要在同步与跨卡通信上排掉几十毫秒。
+**host 侧合计不到 1 个核**（机器 192 核），所以"host 提交饱和"不成立；
+kernel launch 也确实便宜（19 µs）。
 
-这解释了为什么 kernel 数很多却"看起来没在算"：设备在等事件和集合通信，而不是在等计算。
+真正的证据在设备侧。用 msprof（sample-based，只读）采同一时刻 25 个 AI Core 与
+49 个 AI Vector Core 的 pipe 占用：
+
+| 指标 | 均值 | 最大 | 含义 |
+|---|---:|---:|---|
+| `npu_ai_core_mte2_ratio`（搬入 L1） | **0.624** | 0.628 | 主要时间在搬数据 |
+| `npu_ai_core_mac_ratio`（矩阵计算） | **0.128** | 0.130 | 算的时间只有搬的 1/5 |
+| `npu_ai_core_scalar_ratio` | 0.287 | 0.296 | 标量开销偏高 |
+| `npu_ai_core_mte1_ratio` | 0.185 | 0.188 | |
+| `npu_ai_core_fixpipe_ratio` | 0.050 | 0.052 | |
+| `npu_ai_vector_core_memory_bound` | **2.100** | **3.561** | 向量核严重访存受限 |
+| `npu_ai_vector_core_vec_ratio` | 0.094 | 0.107 | 向量计算占比很低 |
+
+结论因此改为：**算子整体是访存受限的（mte2 主导、mac 占比低、向量核 memory_bound 2–3.5），
+不是 host 慢、也不是 kernel 太多。** 这与"AICore/AIVector 利用率低"完全自洽：
+核在等数据，而不是在算。
+
+一个尚未解释的**矛盾点**要留在台面上：npu-smi 报的 `HBM Bandwidth Usage Rate` 只有 1%，
+而 msprof 显示 mte2 管道 62% 忙于搬数据。两者至少有一个不准（可能 npu-smi 是瞬时采样、
+或统计口径不同）。在有定论前，应以 msprof 的 pipe 占比为准，因为它是按核按周期统计的。
 
 ### 定位过程中修掉的三个工具盲区
 
@@ -699,9 +719,10 @@ HBM 的 91% 只是 KV cache 的容量水位（其中约 274 GB 已卸载到主�
 
 | 假设 | 调整 | 预期观察 |
 |---|---|---|
-| 事件记录过慢（1.87 ms/次） | 确认是否可用更粗粒度的事件或减少 record/wait 对数；`HCCL_OP_EXPANSION_MODE=AIV` 是否相关 | `aclrtRecordEvent` 速率或 p50 下降 |
-| 集合通信逐层同步 | 增大 batch、合并 AllGather，或调整 TP/EP 划分 | `HcclAllGather` 次数/token 与 p50 下降 |
-| 图未复用导致逐 kernel 下发 | 确认 `--graph full` 的图命中率；若每步重建，则图执行退化为逐算子发射 | launch/token 下降、`destroyEvent` 速率下降 |
+| 算子访存强度低（mte2 0.62 vs mac 0.13） | 调大 tile / 提高 L1 复用；确认是否受小 batch 影响（batch 越小，权重搬运摊薄越差） | `npu_ai_core_mte2_ratio` 下降、`mac_ratio` 上升 |
+| 批处理过小放大访存 | 提高实际并发 batch（现约 30，上限 64） | mac/mte2 比例改善、tok/s 上升 |
+| AIV 承担通信展开（`HCCL_OP_EXPANSION_MODE=AIV`） | 与 AIV 对比该变量的影响 | 向量核 `memory_bound` 下降 |
+| 图未复用导致逐 kernel 下发 | 确认 `--graph full` 的图命中率 | launch/token 下降 |
 | 批处理过小 | 提高并发 batch（`--max-active-requests` 已有 64，实际 30 左右） | launch/token 下降、tok/s 上升 |
 | 集合通信过密 | 合并 AllGather 或增大 batch | `HcclAllGather` 次数/token 下降 |
 
