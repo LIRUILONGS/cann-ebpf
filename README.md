@@ -616,6 +616,7 @@ cann-ebpf analytics --input met --verdicts --window 20s
    | `aclmdlRIExecuteAsync` | 14,959 |
 
    同时段 `generated_tokens` +36,742 → **每生成 1 个 token ≈ 58 次 kernel launch、6.2 次 AllGather**。
+   （这个数字描述的是流量的形状，不是时间花在哪；后文"成本拆解"会把它和单次成本一起修正。）
 4. **执行资源反复重建**：`aclrtDestroyEvent` 成块爆发（2,656 / 5,312 / 7,968 次一组），
    `handle_churn` 判定实测 510 次/秒，新建 stream 864 次/89s。
 5. **host 提交线程打满**：`orinfer-gpu` 线程曾 99.9% CPU，其余时间多在 futex 等待。
