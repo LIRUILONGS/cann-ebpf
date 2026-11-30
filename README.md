@@ -719,6 +719,28 @@ msprof 采样窗口对齐 token 吞吐：
 要再往下定位到"间隙有多长、卡在哪个算子"，需要 op 级时间线（msprof app profiling），
 它要求重启业务进程并用 msprof 接管，属于需要授权的范围。
 
+### 主机侧最后一个可测面：任务提交与门铃
+
+驱动层 kprobe 还能给出提交路径的真实速率（120 秒窗口）：
+
+| 指标 | 处理器 | 速率 |
+|---|---|---:|
+| `npu_task_submit_total` | `trs_ioctl` | **37,818 /s** |
+| `npu_task_doorbell_total` | `devdrv_set_sq_doorbell` | 5,529 /s |
+| `npu_task_doorbell_total` | `devdrv_msg_ring_doorbell` | 4,273 /s |
+| `npu_task_done_total` | `devdrv_dma_done_task` | **641 /s** |
+
+两件事要说清楚：
+
+1. **提交确实很密**：37.8k 次 ioctl 提交/秒、9.8k 次门铃/秒。按 24k kernel launch/s 算，
+   平均每个门铃带走约 2.4 个 kernel —— 批处理在驱动程序层是**有效的**，问题不在这里。
+2. **`npu_task_done_total` 不能当作"计算完成数"用**：它只挂在 `devdrv_dma_done_task` 上，
+   统计的是 DMA 完成中断，不覆盖计算任务。所以从主机侧**无法**算出设备队列的排空速度，
+   也就无法直接测出"kernel 间隙"有多长。
+
+这不是工具没做，而是主机侧可观测面的边界：提交路径看得见，**计算任务的完成时间线只有设备侧
+（msprof op 级）能给**。把这条边界写清楚，比勉强用一个语义不符的计数器去推断更有价值。
+
 ### 定位过程中修掉的三个工具盲区
 
 这类结论起初是**看不见**的，因为采集侧有三层静默缺口：
@@ -762,6 +784,7 @@ msprof 采样窗口对齐 token 吞吐：
 | 假设 | 调整 | 预期观察 |
 |---|---|---|
 | 算子粒度过小，kernel 间有空隙 | 需要 **op 级时间线**（msprof app profiling，要求重启并由 msprof 接管进程） | 能看到算子间隔与各算子实际耗时 |
+| 提交虽密但每批太小 | 对比 `npu_task_doorbell_total` 与 `npu_task_submit_total` 的比值（当前约 1:3.9）是否可提高 | 门铃/提交比值上升说明驱动层批处理更有效 |
 | 图未复用导致逐 kernel 下发 | 确认 `--graph full` 的图命中率 | launch/token 下降 |
 | AIV 承担通信展开（`HCCL_OP_EXPANSION_MODE=AIV`） | 对比该变量 | 向量核 `memory_bound` 下降 |
 | 批处理过小 | 提高并发 batch（`--max-active-requests` 已有 64，实际 30 左右） | launch/token 下降、tok/s 上升 |
