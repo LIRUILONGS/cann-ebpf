@@ -261,6 +261,52 @@ cann-ebpf report-once $PID_ARGS \
 
 需要 JSON：`cann-ebpf pids --profile vllm-ascend --json`。
 
+## 机器基线（`baseline`）
+
+`report` 回答「这次跑出了什么」，`baseline` 回答「这台机器是什么」。它扫描一次静态清单，
+可以单独出报告，不需要先采集。
+
+```bash
+# 只出 JSON（默认脱敏）
+cann-ebpf baseline
+
+# 同时出 JSON / Markdown / HTML，并允许 dmidecode 补内存条明细
+cann-ebpf baseline --out runs/host-a --format json,md,html --dmi
+```
+
+输出一行摘要：
+
+```
+baseline out=runs/host-a.json,runs/host-a.md,runs/host-a.html cards=8 unavailable=2 redacted=true bytes=140099
+```
+
+采集内容：
+
+| 分区 | 内容 | 来源 |
+|---|---|---|
+| `host` | 主机名、OS、内核、架构、整机型号/主板/BIOS、uptime | `/etc/os-release`、`/proc`、DMI |
+| `cpu` | 型号、socket/core/thread、NUMA 布局、频率、各级缓存 | `/proc/cpuinfo`、`/sys/devices/system/cpu` |
+| `memory` | 总量/可用/swap；`--dmi` 时补内存条型号与序列号 | `/proc/meminfo`、`dmidecode` |
+| `pci` | 设备清单，标出 NPU / 网卡 / 存储 | `/sys/bus/pci/devices` |
+| `net` | 物理网卡：驱动、速率、MTU、NUMA、是否 RDMA | `/sys/class/net`、`/sys/class/infiniband` |
+| `disk` | 块设备型号、容量、是否 SSD、挂载点 | `/sys/block`、`/proc/mounts` |
+| `npu` | 8 卡的型号、健康、Bus ID、固件、HBM 用量、NUMA 归属、HCCS 拓扑 | `npu-smi info` / `-t board` / `-t topo` |
+| `cann` | toolkit / 驱动 / 固件版本 | `version.cfg`、`driver/version.info`、`firmware/version.info` |
+
+报告里的**整机拓扑图**按 NUMA 域排版：每个面板是一个 NUMA 节点，标出 CPU 区间与内存，
+面板内是归属该节点的 NPU 卡和物理网卡，卡与卡之间画 HCCS 连线（虚线表示 npu-smi 报告无链路）。
+一眼能看出「哪张卡挂在哪个 NUMA、和谁互联、网卡是否同域」。
+
+![机器基线报告](docs/assets/baseline/baseline-topology.png)
+
+两个约定：
+
+- **采集不到就写 `unavailable` 并给原因，绝不填默认值**。`numa_node` 用指针表示，
+  `null`（未知）和 `0`（真实节点 0）是两回事。
+- **默认脱敏**：MAC 与内存条序列号打码，`--no-redact` 才输出原文。
+
+完整字段说明、边界与真机验证记录见 [docs/BASELINE.md](docs/BASELINE.md)。
+
 ## 报告里有什么
 
 | 视图 | 状态 | 前提 |
