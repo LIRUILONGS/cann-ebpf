@@ -309,6 +309,10 @@ cann-ebpf report --input runs/<run> --stacks runs/<run>/stacks --out report.html
 
 五层，每层都能在代码里找到边界。完整版见 [docs/OBSERVABILITY-FRAMEWORK.md](docs/OBSERVABILITY-FRAMEWORK.md)。
 
+[![观测框架：采集 → 契约 → 视图 → 判定 → 呈现，以及三条不可跨越的边界](docs/images/observability-framework.png)](docs/images/observability-framework.svg)
+
+> 箭头是数据流：一次 run 先落成一组文件（契约），再折成视图，视图只提供形状，结论由「阈值 + 证据」给出，最后渲染成一个能拷走的文件。可编辑的矢量版：[observability-framework.svg](docs/images/observability-framework.svg)。
+
 | 层 | 做什么 | 落在哪 |
 |---|---|---|
 | ① 采集 | host 调用、阻塞、内核栈、设备、链路、进程/主机、推理端 | uprobe / tracepoint / kprobe / perf_event / DCMI / npu-smi / procfs / Prometheus |

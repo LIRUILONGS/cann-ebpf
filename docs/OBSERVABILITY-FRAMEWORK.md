@@ -22,15 +22,54 @@
 
 ## 2. 五层结构
 
-```
-① 采集           ② 契约                ③ 视图              ④ 判定            ⑤ 呈现
-uprobe  ─┐                                                  diagnose        report
-kprobe  ─┤        spans.jsonl          aggregate_bands      ├ blocking_*    ├ 单文件 HTML
-tracepoint├──────► metrics.jsonl  ────► latency_heatmap ───►├ launch_storm   ├ 目录 + 页面头
-perf_event┤       stacks.folded        tail_cohort          ├ memcpy_*      ├ 结论卡片
-DCMI/npu-smi      device.jsonl         off_cpu              ├ handle_churn  ├ 图表卡 + 指标说明
-procfs/sysfs      probe_stats.json     operator_treemap     └ hbm_pressure  └ 火焰图
-Prometheus        manifest.json        service_topology
+![观测框架](images/observability-framework.svg)
+
+```text
++------------------------------------------------------------------------------------------+
+| ① 采集 COLLECT                                                                           |
+|   uprobe(ACL/HCCL 37 函数) · tracepoint(sched_switch / futex) · kprobe(driver)           |
+|   perf_event 99Hz · DCMI · npu-smi/HCCS · msprof · procfs/sysfs · Prometheus             |
+|   另有探针内计数 entries：调用次数只认它，不认采样到的 span                              |
+|   代码：internal/probes · internal/metrics · internal/stacks                             |
++------------------------------------------------------------------------------------------+
+                                          |
+                                          v   写入 run 目录：字段固定，可离线回放
++------------------------------------------------------------------------------------------+
+| ② 契约 CONTRACT                                                                          |
+|   spans.jsonl(entry/exit + offcpu_ns/futex_ns) · metrics.jsonl(name/unit/labels/t/v)     |
+|   stacks.folded + stacks.meta.json                                                       |
+|   可选：device.jsonl · probe_stats.json · offcpu.jsonl · sweep.json · manifest.json      |
+|   代码：internal/runlog · internal/stacks                                                |
++------------------------------------------------------------------------------------------+
+                                          |
+                                          v   折成可判读的形状
++------------------------------------------------------------------------------------------+
+| ③ 视图 VIEWS                                                                             |
+|   分位带 · 时间×函数热力 · 延迟热图 · 次秒相位 · 尾 cohort · off-CPU                     |
+|   线程泳道 · 函数 treemap · 服务拓扑 · 负载-延迟 · 内核栈火焰图                          |
+|   缺采样就断线；视图不可用时写明理由，不画空图                                           |
+|   代码：internal/report（每个视图都带 status.reason）                                    |
++------------------------------------------------------------------------------------------+
+                                          |
+                                          v   阈值 + 证据 → 结论（附置信度）
++------------------------------------------------------------------------------------------+
+| ④ 判定 DIAGNOSE                                                                          |
+|   host_lock_contention / host_blocked_non_futex / host_cpu_running / mixed               |
+|   launch_storm(≥5000 次/秒) · memcpy_dominated(≥50%) · handle_churn(≥50 次/秒)           |
+|   hbm_pressure(余量<5%) · blocking_unknown(没采到阻塞)                                   |
+|   代码：internal/diagnose（阈值写成常量，带实测依据）                                    |
++------------------------------------------------------------------------------------------+
+                                          |
+                                          v   渲染成一个能拷走的文件
++------------------------------------------------------------------------------------------+
+| ⑤ 呈现 REPORT                                                                            |
+|   单文件 HTML：左侧目录 · 页头运行信息 · 结论卡 · 按来源分组的图表卡                     |
+|   每张图附「指标说明」：测什么 / 怎么看 / 哪里不能信                                     |
+|   另出 Prometheus exporter 与 Grafana dashboard                                          |
+|   代码：internal/report/template.html · deploy/                                          |
++------------------------------------------------------------------------------------------+
+
+三条规矩：采样 ≠ 计数 | host 耗时 ≠ 算子耗时 | 缺失 ≠ 0
 ```
 
 ---
