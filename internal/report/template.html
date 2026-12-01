@@ -3097,6 +3097,14 @@ const DATA = __DATA__;
     panelChart("hccsChart", o);
   }
 
+  /* 门铃行的速率字段是 rate_per_second（JSON tag），不是 rate；两种都接受，
+     否则表格与图都会变成 0。 */
+  function rowRate(r) {
+    if (!r) return 0;
+    var v = (r.rate_per_second != null) ? r.rate_per_second : r.rate;
+    return Number(v) || 0;
+  }
+
   function renderDriverDoorbells() {
     var rows = D.driver_doorbells || [];
     var sec = $("#s-doorbell");
@@ -3115,7 +3123,7 @@ const DATA = __DATA__;
       var oa = order[a.metric] != null ? order[a.metric] : 9;
       var ob = order[b.metric] != null ? order[b.metric] : 9;
       if (oa !== ob) return oa - ob;
-      return (Number(b.rate || 0)) - (Number(a.rate || 0));
+      return rowRate(b) - rowRate(a);
     });
     var head = "<thead><tr><th>指标</th><th>handler</th><th>计数</th><th>速率</th></tr></thead>";
     var body = sorted.map(function (r) {
@@ -3123,7 +3131,7 @@ const DATA = __DATA__;
         : (r.metric === "submit" ? "npu_task_submit_total" : esc(r.metric || ""));
       return "<tr><td>" + label + "</td><td>" + esc(r.handler || "") +
         '</td><td class="hi">' + fmtInt(r.count || 0) +
-        '</td><td class="hi">' + Math.round(Number(r.rate || 0)).toLocaleString("en-US") + " /s</td></tr>";
+        '</td><td class="hi">' + Math.round(rowRate(r)).toLocaleString("en-US") + " /s</td></tr>";
     }).join("");
     table.innerHTML = head + "<tbody>" + body + "</tbody>";
     sec.style.display = "";
@@ -3135,7 +3143,7 @@ const DATA = __DATA__;
     rows.forEach(function (r) {
       var h = r.handler || "?";
       if (handlers.indexOf(h) < 0) handlers.push(h);
-      if (rateByName[r.metric]) rateByName[r.metric][h] = Number(r.rate) || 0;
+      if (rateByName[r.metric]) rateByName[r.metric][h] = rowRate(r);
     });
     var o = (typeof base === "function") ? base() : {};
     o.grid = { left: 8, right: 18, top: 34, bottom: 6, containLabel: true };
