@@ -101,7 +101,8 @@
         },
         "mode": { "enum": ["full", "sample", "aggregate"] },
         "sample_rate": { "type": "integer", "minimum": 1 },
-        "min_duration_us": { "type": "integer", "minimum": 0 }
+        "min_duration_us": { "type": "integer", "minimum": 0 },
+        "x": {}
       }
     },
     "probes": {
@@ -116,7 +117,8 @@
         "hccl": { "$ref": "#/$defs/probe" },
         "sched": { "$ref": "#/$defs/probe" },
         "futex": { "$ref": "#/$defs/probe" },
-        "ioctl": { "$ref": "#/$defs/probe" }
+        "ioctl": { "$ref": "#/$defs/probe" },
+        "sync_wait": { "$ref": "#/$defs/probe" }
       }
     },
     "spec": {

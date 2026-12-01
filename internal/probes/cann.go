@@ -86,7 +86,7 @@ func configureProbeMaps(collection *ebpf.Collection, profile *config.Document, o
 	for slot := uint32(0); slot < bpfFunctionSlots; slot++ {
 		cfg := probeConfig{}
 		if fn, ok := functionByID(slot); ok {
-			enabled, rate, minNS := probeConfigFor(profile, fn)
+			enabled, rate, minNS, _ := probeConfigFor(profile, fn)
 			if enabled {
 				cfg.Enabled = 1
 				cfg.SampleRate = rate
@@ -94,6 +94,7 @@ func configureProbeMaps(collection *ebpf.Collection, profile *config.Document, o
 				if overrideMinNS > minNS {
 					cfg.MinDurationNS = overrideMinNS
 				}
+
 			}
 		}
 		if err := cfgMap.Update(slot, cfg, ebpf.UpdateAny); err != nil {

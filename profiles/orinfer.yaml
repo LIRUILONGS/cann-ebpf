@@ -1,4 +1,4 @@
-﻿apiVersion: cann-ebpf/v1
+apiVersion: cann-ebpf/v1
 kind: Profile
 metadata:
   name: orinfer
@@ -35,6 +35,11 @@ spec:
         - aclrtSynchronizeStream
         - aclrtSynchronizeStreamWithTimeout
         - aclrtSynchronizeEvent
+        # Runtime 层真正的阻塞点（msprof 里 Runtime@EventSynchronize 占了
+        # 767s/279s 墙钟）。aclrtSynchronizeEvent 只是 ACL 包装，直接等事件
+        # 的调用在 libruntime.so。
+        - rtEventSynchronize
+        - rtStreamSynchronize
       # H2：event 依赖/轮询。
       event:
         - aclrtRecordEvent
@@ -62,6 +67,9 @@ spec:
         - aclrtHostUnregister
         - aclrtGetMemInfo
         - rtMemGetInfoEx
+        # msprof 每 token 约 8.4 次；libacl_rt.so 导出，libascendcl.so 再导出，
+        # attachedPairs 会把两个副本都挂上。
+        - aclrtMemsetAsync
       # H2：异步提交，入口延迟不是设备执行时长。
       submit:
         - aclrtMemcpyAsync
@@ -117,6 +125,13 @@ spec:
     ioctl:
       enabled: false
       mode: aggregate
+    # 新增的 Runtime 等待/清零热点（rtEventSynchronize、rtStreamSynchronize、
+    # aclrtMemsetAsync）。默认关闭，保证既有采集行为不变；打开后按
+    # sample_rate 采样生成 span，probe_stats 的 entries/exits 仍精确计数。
+    sync_wait:
+      enabled: false
+      mode: full
+      min_duration_us: 1000
 
   context:
     mode: tid

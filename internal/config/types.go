@@ -150,6 +150,11 @@ type Probes struct {
 	Sched  Probe `yaml:"sched" json:"sched"`
 	Futex  Probe `yaml:"futex" json:"futex"`
 	Ioctl  Probe `yaml:"ioctl" json:"ioctl"`
+	// SyncWait gates the Runtime-layer wait/memset hotspots
+	// (rtEventSynchronize, rtStreamSynchronize, aclrtMemsetAsync). It is a
+	// separate, default-off switch so turning those probes on never changes
+	// the sampling behaviour of the existing sync/memory groups.
+	SyncWait Probe `yaml:"sync_wait" json:"sync_wait"`
 	// MemNet enables the memory/IOMMU eBPF observation (memcpy size mix, IOVA
 	// alloc/free paths, rcache hit rate, allocation mode). It is distinct from
 	// Memory, which is the CANN memory-API span category.

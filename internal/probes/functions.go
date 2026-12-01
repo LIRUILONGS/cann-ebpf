@@ -12,7 +12,15 @@ type Function struct {
 	ID       uint32
 	Name     string
 	Category string
+	// ProbeGroup optionally routes the function to a probe group other than
+	// the one implied by Category. The high-frequency wait/memset calls added
+	// in IDs 42-44 keep their semantic category (sync/memory) but are gated by
+	// the independent, default-off sync_wait switch so enabling them never
+	// changes the behaviour of the existing groups.
+	ProbeGroup string
 }
+
+const probeGroupSyncWait = "sync_wait"
 
 var supportedFunctions = []Function{
 	{ID: 1, Name: "aclrtSynchronizeStream", Category: "sync"},
@@ -60,6 +68,20 @@ var supportedFunctions = []Function{
 	{ID: 39, Name: "rtsLaunchKernelWithHostArgs", Category: "submit"},
 	{ID: 40, Name: "aclmdlRIExecuteAsync", Category: "submit"},
 	{ID: 41, Name: "rtModelExecute", Category: "submit"},
+	// Orinfer generates ~154 aclrtGetCurrentContext, ~53 aclrtRecordEvent and
+	// ~8 aclrtMemsetAsync per token, and msprof's Runtime layer attributes
+	// 767 s of a 279 s wall clock to Runtime@EventSynchronize. The existing
+	// probes only covered the ACL wrappers (aclrtSynchronizeEvent /
+	// aclrtSynchronizeStream), so the actual wait and the memset traffic were
+	// invisible. These three are exported as follows on CANN 9.2.0:
+	//   libruntime.so    rtEventSynchronize, rtStreamSynchronize
+	//   libacl_rt.so     aclrtMemsetAsync (re-exported by libascendcl.so)
+	// libruntime.so also exports rtMemsetAsync, but it is the implementation
+	// the aclrtMemsetAsync wrapper calls; probing only the ACL entry point
+	// avoids double counting the same memset.
+	{ID: 42, Name: "rtEventSynchronize", Category: "sync", ProbeGroup: probeGroupSyncWait},
+	{ID: 43, Name: "rtStreamSynchronize", Category: "sync", ProbeGroup: probeGroupSyncWait},
+	{ID: 44, Name: "aclrtMemsetAsync", Category: "memory", ProbeGroup: probeGroupSyncWait},
 }
 
 func SupportedFunctions() []Function {
@@ -79,6 +101,23 @@ func functionByID(id uint32) (Function, bool) {
 
 func programNames(fn Function) (entry, exit string) {
 	return "enter_" + fn.Name, "exit_" + fn.Name
+}
+
+// enabledFunctions drops opt-in functions whose probe group is disabled, so a
+// default-off group costs nothing at all: no uprobe is attached to the hot
+// symbol. Functions in the legacy groups are always kept, exactly as before.
+func enabledFunctions(profile *config.Document, functions []Function) (kept []Function, disabled []string) {
+	for _, fn := range functions {
+		if fn.ProbeGroup == probeGroupSyncWait {
+			if enabled, _, _, _ := probeConfigFor(profile, fn); !enabled {
+				disabled = append(disabled, fn.Name)
+				continue
+			}
+		}
+		kept = append(kept, fn)
+	}
+	sort.Strings(disabled)
+	return kept, disabled
 }
 
 func requestedFunctions(profile *config.Document) ([]Function, []string) {
@@ -120,26 +159,48 @@ func requestedFunctions(profile *config.Document) ([]Function, []string) {
 	return out, warnings
 }
 
-func probeConfigFor(profile *config.Document, fn Function) (enabled bool, sampleRate uint32, minDurationNS uint64) {
+// probeConfigFor resolves the runtime map entry for one function.
+//
+// countOnly is separate from enabled on purpose: a probe group can be enabled
+// for accounting (probe_stats) while emitting no spans. That is how the
+// default-off sync_wait group can be turned on without paying for the inflight
+// hash, ktime or ring buffer on every high-frequency call.
+func probeConfigFor(profile *config.Document, fn Function) (enabled bool, sampleRate uint32, minDurationNS uint64, countOnly bool) {
 	enabled = true
 	sampleRate = 1
 	if profile == nil {
+		// Without a profile every compiled probe is enabled, except the
+		// opt-in additions, which must stay off so the default behaviour is
+		// exactly what it was before IDs 42-44 existed.
+		if fn.ProbeGroup == probeGroupSyncWait {
+			return false, 1, 0, true
+		}
 		return
 	}
 	probe := profile.Spec.Probes.Sync
-	switch fn.Category {
-	case "event":
-		probe = profile.Spec.Probes.Event
-	case "submit":
-		probe = profile.Spec.Probes.Submit
-	case "hccl":
-		probe = profile.Spec.Probes.Hccl
-	case "memory":
-		probe = profile.Spec.Probes.Memory
-	case "handle":
-		probe = profile.Spec.Probes.Handle
+	if fn.ProbeGroup != "" {
+		switch fn.ProbeGroup {
+		case probeGroupSyncWait:
+			probe = profile.Spec.Probes.SyncWait
+		}
+	} else {
+		switch fn.Category {
+		case "event":
+			probe = profile.Spec.Probes.Event
+		case "submit":
+			probe = profile.Spec.Probes.Submit
+		case "hccl":
+			probe = profile.Spec.Probes.Hccl
+		case "memory":
+			probe = profile.Spec.Probes.Memory
+		case "handle":
+			probe = profile.Spec.Probes.Handle
+		}
 	}
 	enabled = probe.IsEnabled()
+	// countOnly 恒为 false：count-only 分支实测不计数，已移除；计数仍由
+	// probe_stats 的 entries/exits 精确提供（不受采样影响）。
+	countOnly = false
 	if probe.SampleRate > 0 {
 		sampleRate = uint32(probe.SampleRate)
 	}

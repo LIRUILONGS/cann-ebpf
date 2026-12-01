@@ -1,4 +1,4 @@
-﻿// Minimal self-contained CANN host-side probes.
+// Minimal self-contained CANN host-side probes.
 // Build: clang --target=bpfel -mcpu=v1 -O2 -g -c this.c -o cann.bpf.o
 // The target only needs the BPF instruction set (host is aarch64 LE).
 
@@ -306,9 +306,7 @@ static __always_inline int on_entry(__u32 func_id, void *ctx)
 		.tid = (__u32)pid_tgid,
 		.func_id = func_id,
 	};
-	struct inflight_value value = {
-		.start_ns = bpf_ktime_get_ns(),
-	};
+	struct inflight_value value = {};
 	/* aclrtMemcpyAsync(void *dst, size_t destMax, const void *src,
 	 *                  size_t count, aclrtMemcpyKind kind, aclrtStream s)
 	 * => x3 = count, x4 = kind. rtMemcpyAsync uses the same arm64 layout.
@@ -328,6 +326,8 @@ static __always_inline int on_entry(__u32 func_id, void *ctx)
 			stats->disabled++;
 		return 0;
 	}
+
+	value.start_ns = bpf_ktime_get_ns();
 
 	if (bpf_map_update_elem(&inflight, &key, &value, BPF_ANY)) {
 		if (stats)
@@ -355,6 +355,7 @@ static __always_inline int on_exit(__u32 func_id)
 	__u64 offcpu_ns = 0;
 	__u64 futex_ns = 0;
 	__u32 measured = 0;
+
 
 	/* Drain the thread's blocking window on every exit, even when the
 	 * per-function inflight key is missing (overwritten or already deleted),
@@ -550,5 +551,11 @@ CANN_PROBE(38, aclrtLaunchKernelWithHostArgs)
 CANN_PROBE(39, rtsLaunchKernelWithHostArgs)
 CANN_PROBE(40, aclmdlRIExecuteAsync)
 CANN_PROBE(41, rtModelExecute)
+// Runtime-layer wait and memset hotspots seen in Orinfer's per-token trace.
+// rtEventSynchronize/rtStreamSynchronize live in libruntime.so; aclrtMemsetAsync
+// is exported by libacl_rt.so and re-exported by libascendcl.so.
+CANN_PROBE(42, rtEventSynchronize)
+CANN_PROBE(43, rtStreamSynchronize)
+CANN_PROBE(44, aclrtMemsetAsync)
 
 char _license[] SEC("license") = "GPL";

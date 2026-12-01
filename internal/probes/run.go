@@ -45,6 +45,12 @@ func Run(opts Options) (result *Result, retErr error) {
 	}()
 	functions, warnings := requestedFunctions(opts.Profile)
 	result.Warnings = append(result.Warnings, warnings...)
+	functions, disabledFunctions := enabledFunctions(opts.Profile, functions)
+	if len(disabledFunctions) > 0 {
+		result.Warnings = append(result.Warnings, fmt.Sprintf(
+			"default-off probe group sync_wait is disabled; not attaching: %s",
+			strings.Join(disabledFunctions, ", ")))
+	}
 	for _, warning := range opts.Metrics.ConfigWarnings {
 		if warning = strings.TrimSpace(warning); warning != "" {
 			result.Warnings = append(result.Warnings, "metrics: "+warning)

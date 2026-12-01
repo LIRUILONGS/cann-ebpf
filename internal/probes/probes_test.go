@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"testing"
+	"unsafe"
 
 	"cann-ebpf/internal/config"
 	"cann-ebpf/internal/runlog"
@@ -23,6 +24,13 @@ func TestEmbeddedBPFObject(t *testing.T) {
 	}
 	if spec.Maps["probe_stats"] != nil && spec.Maps["probe_stats"].MaxEntries != bpfFunctionSlots {
 		t.Fatalf("probe_stats max_entries = %d, want %d", spec.Maps["probe_stats"].MaxEntries, bpfFunctionSlots)
+	}
+	// probe_cfg gained count_only; the Go struct must stay byte-compatible with
+	// struct probe_cfg in cann.bpf.c or Map.Update silently writes garbage.
+	if cfg := spec.Maps["probe_cfg"]; cfg != nil {
+		if cfg.ValueSize != uint32(unsafe.Sizeof(probeConfig{})) {
+			t.Fatalf("probe_cfg value_size = %d, Go probeConfig = %d", cfg.ValueSize, unsafe.Sizeof(probeConfig{}))
+		}
 	}
 	if got, want := len(spec.Programs), 2*len(supportedFunctions)+len(blockingPrograms); got != want {
 		t.Fatalf("programs = %d, want %d", got, want)
@@ -185,9 +193,9 @@ func TestProbeConfigForProfile(t *testing.T) {
 	if !ok {
 		t.Fatal("function 6 missing")
 	}
-	enabled, rate, minNS := probeConfigFor(doc, fn)
-	if !enabled || rate != 64 || minNS != 500000 {
-		t.Fatalf("config = enabled=%v rate=%d min=%d", enabled, rate, minNS)
+	enabled, rate, minNS, countOnly := probeConfigFor(doc, fn)
+	if !enabled || rate != 64 || minNS != 500000 || countOnly {
+		t.Fatalf("config = enabled=%v rate=%d min=%d count_only=%v", enabled, rate, minNS, countOnly)
 	}
 }
 
@@ -200,8 +208,8 @@ func TestOptionsRejectDuplicatePID(t *testing.T) {
 
 func TestSupportedFunctionsAreContiguous(t *testing.T) {
 	functions := SupportedFunctions()
-	if len(functions) != 41 {
-		t.Fatalf("supported functions = %d, want 41", len(functions))
+	if len(functions) != 44 {
+		t.Fatalf("supported functions = %d, want 44", len(functions))
 	}
 	for i, fn := range functions {
 		if fn.ID != uint32(i+1) {
@@ -246,10 +254,89 @@ func TestProbeConfigUsesCategoryProbe(t *testing.T) {
 		if fn.Name == "" {
 			t.Fatalf("missing function %s", testCase.name)
 		}
-		enabled, rate, minNS := probeConfigFor(doc, fn)
+		enabled, rate, minNS, _ := probeConfigFor(doc, fn)
 		if enabled != testCase.enabled || rate != testCase.rate || minNS != testCase.minNS {
 			t.Fatalf("%s config = enabled=%v rate=%d min=%d, want enabled=%v rate=%d min=%d",
 				testCase.name, enabled, rate, minNS, testCase.enabled, testCase.rate, testCase.minNS)
 		}
+	}
+}
+
+// TestEnabledFunctionsDropsDefaultOffGroup verifies that the sync_wait probes
+// are not even attached while their group is disabled, so the default costs
+// nothing, while legacy functions keep their previous always-attached behaviour.
+func TestEnabledFunctionsDropsDefaultOffGroup(t *testing.T) {
+	doc := &config.Document{Spec: config.Spec{Probes: config.Probes{
+		SyncWait: config.Probe{Enabled: false},
+	}}}
+	var newProbes, legacy []Function
+	for _, fn := range supportedFunctions {
+		if fn.ProbeGroup == probeGroupSyncWait {
+			newProbes = append(newProbes, fn)
+		}
+	}
+	legacy = append(legacy, supportedFunctions[0])
+	kept, disabled := enabledFunctions(doc, append(append([]Function{}, legacy...), newProbes...))
+	if len(kept) != 1 || kept[0].Name != supportedFunctions[0].Name {
+		t.Fatalf("kept = %+v", kept)
+	}
+	if len(disabled) != len(newProbes) {
+		t.Fatalf("disabled = %v, want %d entries", disabled, len(newProbes))
+	}
+
+	doc.Spec.Probes.SyncWait = config.Probe{Enabled: true, SampleRate: 16}
+	kept, disabled = enabledFunctions(doc, newProbes)
+	if len(kept) != len(newProbes) || len(disabled) != 0 {
+		t.Fatalf("enabled group: kept=%d disabled=%v", len(kept), disabled)
+	}
+
+	// A nil profile keeps every legacy probe but still leaves the opt-in group off.
+	kept, _ = enabledFunctions(nil, append(append([]Function{}, legacy...), newProbes...))
+	if len(kept) != 1 {
+		t.Fatalf("nil profile kept = %+v", kept)
+	}
+}
+
+// TestSyncWaitGroupIsIndependent makes sure the new probes are gated by their
+// own switch: enabling the existing sync/memory groups must NOT turn them on,
+// and enabling sync_wait must not leak into the existing groups.
+func TestSyncWaitGroupIsIndependent(t *testing.T) {
+	doc := &config.Document{Spec: config.Spec{Probes: config.Probes{
+		Sync:     config.Probe{Enabled: true, SampleRate: 2, MinDurationUS: 10},
+		Memory:   config.Probe{Enabled: true, SampleRate: 4, MinDurationUS: 20},
+		SyncWait: config.Probe{Enabled: false},
+	}}}
+	byName := map[string]Function{}
+	for _, fn := range supportedFunctions {
+		byName[fn.Name] = fn
+	}
+	for _, name := range []string{"rtEventSynchronize", "rtStreamSynchronize", "aclrtMemsetAsync"} {
+		fn, ok := byName[name]
+		if !ok {
+			t.Fatalf("missing function %s", name)
+		}
+		if enabled, _, _, _ := probeConfigFor(doc, fn); enabled {
+			t.Fatalf("%s default = enabled=%v, want disabled", name, enabled)
+		}
+	}
+
+	doc.Spec.Probes.SyncWait = config.Probe{Enabled: true, SampleRate: 16}
+	fn := byName["rtEventSynchronize"]
+	if enabled, rate, _, _ := probeConfigFor(doc, fn); !enabled || rate != 16 {
+		t.Fatalf("rtEventSynchronize enabled = enabled=%v rate=%d, want enabled at rate 16", enabled, rate)
+	}
+	// The existing sync function must still follow the sync group, not sync_wait.
+	if enabled, rate, _, _ := probeConfigFor(doc, byName["aclrtSynchronizeStream"]); !enabled || rate != 2 {
+		t.Fatalf("aclrtSynchronizeStream config = enabled=%v rate=%d", enabled, rate)
+	}
+}
+
+// The BPF map update requires the marshalled Go value to be exactly
+// sizeof(struct probe_cfg). A mismatch makes every attach fail with
+// "doesn't marshal to N bytes" before a single probe is attached.
+func TestProbeConfigMarshalsToBPFStructSize(t *testing.T) {
+	const cSize = 16 // sizeof(struct probe_cfg): u32 + u32 + u64
+	if got := binary.Size(probeConfig{}); got != cSize {
+		t.Fatalf("binary.Size(probeConfig) = %d, want %d (must match sizeof(struct probe_cfg))", got, cSize)
 	}
 }
