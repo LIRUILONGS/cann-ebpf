@@ -526,6 +526,12 @@ footer { border-top: 1px solid var(--line); padding: 40px 0 54px; margin-top: 40
       <h2 class="sec-title" id="s-memcpy-title">memcpy 方向分布</h2>
       <p class="sec-desc">按 aclrtMemcpyAsync / rtMemcpyAsync 的 size_bytes 与 memcpy_kind 汇总：0=H2H、1=H2D、2=D2H、3=D2D。缺少 size_bytes 的调用只计入次数与耗时，不把未知大小当作 0 字节。</p>
     </div>
+    <div class="grid-charts">
+      <div class="chart-card span-12">
+        <header><h4>各方向搬运字节</h4><span class="src">probe → span.size_bytes</span></header>
+        <div class="chart" id="memcpyChart"></div>
+      </div>
+    </div>
     <div class="table-wrap"><table class="ptable" id="memcpyTable"></table></div>
   </div>
 </section>
@@ -536,6 +542,12 @@ footer { border-top: 1px solid var(--line); padding: 40px 0 54px; margin-top: 40
       <span class="sec-label">HCCS counter reset</span>
       <h2 class="sec-title" id="s-hccs-title">HCCS 计数器复位</h2>
       <p class="sec-desc">npu_hccs_counter_reset_total 按 device 汇总。采集端每检测到一次 lane 计数回退写一条记录；复位会让该区间的增量失真，因此单独列出。</p>
+    </div>
+    <div class="grid-charts">
+      <div class="chart-card span-12">
+        <header><h4>各卡复位次数</h4><span class="src">npu_hccs_counter_reset_total</span></header>
+        <div class="chart" id="hccsChart"></div>
+      </div>
     </div>
     <div class="table-wrap"><table class="ptable" id="hccsTable"></table></div>
   </div>
@@ -549,6 +561,12 @@ footer { border-top: 1px solid var(--line); padding: 40px 0 54px; margin-top: 40
       <p class="sec-desc">npu_task_doorbell_total 与 npu_task_submit_total 的速率比（doorbell ÷ submit）。两者不是同一层：submit 是 trs_ioctl 提交调用，doorbell 是底层门铃；比值越高说明驱动批处理越有效。</p>
     </div>
     <p class="sec-desc" id="doorbellRatio" style="margin:0 0 12px"></p>
+    <div class="grid-charts">
+      <div class="chart-card span-12">
+        <header><h4>门铃 vs 提交 速率</h4><span class="src">npu_task_doorbell_total / npu_task_submit_total</span></header>
+        <div class="chart" id="doorbellChart"></div>
+      </div>
+    </div>
     <div class="table-wrap"><table class="ptable" id="doorbellTable"></table></div>
   </div>
 </section>
@@ -2791,6 +2809,30 @@ const DATA = __DATA__;
     return v.toFixed(2) + " ms";
   }
 
+  /* 面板用的轻量图表挂载：复用页面已有配色（C）与 base() 的 tooltip 约定 */
+  function panelChart(elId, opt) {
+    var el = document.getElementById(elId);
+    if (!el || !window.echarts) return;
+    try {
+      var chart = echarts.init(el, null, { renderer: "canvas" });
+      chart.setOption(opt);
+      window.addEventListener("resize", function () {
+        try { chart.resize(); } catch (e) {}
+      });
+    } catch (e) {
+      console.warn("[cann-ebpf] panel chart failed:", elId, e);
+    }
+  }
+
+  function panelAxisColors() {
+    var has = typeof C !== "undefined";
+    return {
+      dim: has && C.dim ? C.dim : "#6a7286",
+      axis: has && C.axis ? C.axis : "rgba(255,255,255,.16)",
+      grid: has && C.grid ? C.grid : "rgba(255,255,255,.07)"
+    };
+  }
+
   function renderMemcpyDirections() {
     var rows = D.memcpy_directions || [];
     var sec = $("#s-memcpy");
@@ -2804,6 +2846,29 @@ const DATA = __DATA__;
     }).join("");
     table.innerHTML = head + "<tbody>" + body + "</tbody>";
     sec.style.display = "";
+
+    var ac = panelAxisColors();
+    var dirs = rows.map(function (r) { return r.direction || "?"; });
+    var bytes = rows.map(function (r) { return Number(r.bytes) || 0; });
+    var counts = rows.map(function (r) { return Number(r.count) || 0; });
+    var durs = rows.map(function (r) { return Number(r.duration_ms) || 0; });
+    var o = (typeof base === "function") ? base() : {};
+    o.grid = { left: 8, right: 18, top: 22, bottom: 6, containLabel: true };
+    o.tooltip = o.tooltip || {};
+    o.tooltip.trigger = "axis";
+    o.tooltip.formatter = function (ps) {
+      var i = ps[0].dataIndex;
+      return "<b>" + dirs[i] + "</b><br/>字节 " + fmtBytes(bytes[i]) +
+        "<br/>次数 " + fmtInt(counts[i]) + "<br/>耗时 " + fmtMS(durs[i]);
+    };
+    o.xAxis = { type: "category", data: dirs, axisLabel: { color: ac.dim, fontSize: 10 }, axisLine: { lineStyle: { color: ac.axis } }, axisTick: { show: false } };
+    o.yAxis = { type: "value", axisLabel: { color: ac.dim, fontSize: 9.5, formatter: function (v) { return fmtBytes(v); } }, splitLine: { lineStyle: { color: ac.grid } } };
+    o.series = [{
+      type: "bar", data: bytes, barMaxWidth: 56,
+      itemStyle: { color: "#4cc9f0", borderRadius: [3, 3, 0, 0] },
+      label: { show: true, position: "top", color: "#cfe3f5", fontSize: 10, formatter: function (p) { return fmtBytes(p.value); } }
+    }];
+    panelChart("memcpyChart", o);
   }
 
   function renderHccsResets() {
@@ -2812,17 +2877,32 @@ const DATA = __DATA__;
     var table = $("#hccsTable");
     if (!sec || !table) return;
     if (!rows.length) { sec.style.display = "none"; return; }
-    var max = 1;
-    rows.forEach(function (r) { max = Math.max(max, Number(r.count) || 0); });
-    var head = "<thead><tr><th>device</th><th>复位次数</th><th>分布</th></tr></thead>";
+    var head = "<thead><tr><th>device</th><th>复位次数</th></tr></thead>";
     var body = rows.map(function (r) {
-      var c = Number(r.count) || 0;
-      var pct = Math.max(1, Math.round(c / max * 100));
-      return "<tr><td>" + esc(r.device || "") + '</td><td class="hi">' + fmtInt(c) +
-        '</td><td><span class="bar" style="width:' + pct + '%"></span></td></tr>';
+      return "<tr><td>" + esc(r.device || "") + '</td><td class="hi">' + fmtInt(Number(r.count) || 0) + "</td></tr>";
     }).join("");
     table.innerHTML = head + "<tbody>" + body + "</tbody>";
     sec.style.display = "";
+
+    var ac = panelAxisColors();
+    var devs = rows.map(function (r) { return r.device || "?"; });
+    var vals = rows.map(function (r) { return Number(r.count) || 0; });
+    var o = (typeof base === "function") ? base() : {};
+    o.grid = { left: 8, right: 18, top: 22, bottom: 6, containLabel: true };
+    o.tooltip = o.tooltip || {};
+    o.tooltip.trigger = "axis";
+    o.tooltip.formatter = function (ps) {
+      var i = ps[0].dataIndex;
+      return "<b>" + devs[i] + "</b><br/>复位 " + fmtInt(vals[i]) + " 次";
+    };
+    o.xAxis = { type: "category", data: devs, axisLabel: { color: ac.dim, fontSize: 10 }, axisLine: { lineStyle: { color: ac.axis } }, axisTick: { show: false } };
+    o.yAxis = { type: "value", axisLabel: { color: ac.dim, fontSize: 9.5 }, splitLine: { lineStyle: { color: ac.grid } } };
+    o.series = [{
+      type: "bar", data: vals, barMaxWidth: 40,
+      itemStyle: { color: "#2ec4b6", borderRadius: [3, 3, 0, 0] },
+      label: { show: true, position: "top", color: "#cfe3f5", fontSize: 10 }
+    }];
+    panelChart("hccsChart", o);
   }
 
   function renderDriverDoorbells() {
@@ -2855,9 +2935,36 @@ const DATA = __DATA__;
     }).join("");
     table.innerHTML = head + "<tbody>" + body + "</tbody>";
     sec.style.display = "";
-  }
 
-  /* ---------- 依次执行 ---------- */
+    /* 门铃与提交不在同一层：并排看速率，比值另在标题下方给出 */
+    var ac = panelAxisColors();
+    var handlers = [];
+    var rateByName = { doorbell: {}, submit: {} };
+    rows.forEach(function (r) {
+      var h = r.handler || "?";
+      if (handlers.indexOf(h) < 0) handlers.push(h);
+      if (rateByName[r.metric]) rateByName[r.metric][h] = Number(r.rate) || 0;
+    });
+    var o = (typeof base === "function") ? base() : {};
+    o.grid = { left: 8, right: 18, top: 34, bottom: 6, containLabel: true };
+    o.tooltip = o.tooltip || {};
+    o.tooltip.trigger = "axis";
+    o.tooltip.formatter = function (ps) {
+      var out = "<b>" + handlers[ps[0].dataIndex] + "</b>";
+      ps.forEach(function (p) {
+        out += "<br/>" + p.seriesName + " " + Math.round(p.value).toLocaleString("en-US") + " /s";
+      });
+      return out;
+    };
+    o.legend = { top: 2, right: 6, textStyle: { color: ac.dim, fontSize: 10 }, itemWidth: 10, itemHeight: 8 };
+    o.xAxis = { type: "category", data: handlers, axisLabel: { color: ac.dim, fontSize: 9.5, interval: 0, rotate: handlers.length > 3 ? 18 : 0 }, axisLine: { lineStyle: { color: ac.axis } }, axisTick: { show: false } };
+    o.yAxis = { type: "value", axisLabel: { color: ac.dim, fontSize: 9.5, formatter: function (v) { return v >= 1000 ? (v / 1000).toFixed(0) + "k" : v; } }, splitLine: { lineStyle: { color: ac.grid } } };
+    o.series = [
+      { name: "doorbell /s", type: "bar", data: handlers.map(function (h) { return rateByName.doorbell[h] || 0; }), barMaxWidth: 28, itemStyle: { color: "#ffb703", borderRadius: [2, 2, 0, 0] } },
+      { name: "submit /s", type: "bar", data: handlers.map(function (h) { return rateByName.submit[h] || 0; }), barMaxWidth: 28, itemStyle: { color: "#4cc9f0", borderRadius: [2, 2, 0, 0] } }
+    ];
+    panelChart("doorbellChart", o);
+  }
   var foot = $("#footLine");
   if (foot) {
     foot.textContent = (RUN.run_id || "run") + " · " + fmtInt(S.spans || 0) + " spans · " +
