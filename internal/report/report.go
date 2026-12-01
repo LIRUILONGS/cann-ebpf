@@ -99,8 +99,16 @@ type Data struct {
 	// which sampling cannot distort. Rendered as the submission-path table.
 	ProbeStats       []ProbeStatRow `json:"probe_stats,omitempty"`
 	ProbeStatsWindow float64        `json:"probe_stats_window_s,omitempty"`
-	Warnings         []string       `json:"warnings"`
-	Notes            []string       `json:"notes"`
+	// MemcpyDirections aggregates memcpy-family spans by copy direction.
+	MemcpyDirections []MemcpyDirectionRow `json:"memcpy_directions,omitempty"`
+	// HccsResets counts npu_hccs_counter_reset_total events per device.
+	HccsResets []HccsResetRow `json:"hccs_resets,omitempty"`
+	// DriverDoorbells lists doorbell / submit handlers and their rates.
+	DriverDoorbells []DriverDoorbellRow `json:"driver_doorbells,omitempty"`
+	// DriverDoorbellRatio is the aggregate doorbell/submit rate ratio.
+	DriverDoorbellRatio float64  `json:"driver_doorbell_ratio,omitempty"`
+	Warnings            []string `json:"warnings"`
+	Notes               []string `json:"notes"`
 }
 
 type RunInfo struct {
@@ -417,6 +425,7 @@ func Build(in *diagnose.Input, opts Options) (Data, error) {
 	data.Warnings = appendOffCPUTruncationWarning(data.Warnings, data.ViewsV2, opts)
 	data.Verdicts = buildReportVerdicts(in, opts)
 	data.ProbeStats, data.ProbeStatsWindow = loadProbeStats(in.Path)
+	data.MemcpyDirections = buildMemcpyDirections(spans)
 	return data, nil
 }
 

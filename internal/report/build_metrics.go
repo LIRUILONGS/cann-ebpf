@@ -28,6 +28,8 @@ func BuildWithMetrics(in *diagnose.Input, m *MetricsData, opts Options) (Data, e
 				m = rebaseMetrics(m, startNS, endNS)
 			}
 			data.Metrics = m
+			data.HccsResets = buildHccsResets(m)
+			data.DriverDoorbells, data.DriverDoorbellRatio = buildDriverDoorbells(m)
 			if hasNPUMetricSeries(m) {
 				data.Summary.HardwareAvailable = true
 			}
@@ -88,6 +90,8 @@ func BuildWithMetrics(in *diagnose.Input, m *MetricsData, opts Options) (Data, e
 		"histogram 的 p95 按相邻采样点的增量计算；首个采样点为累计快照，无新增请求的区间不绘制。",
 	)
 	data.ViewsV2 = buildViewsV2ForData(&data, nil, m, opts)
+	data.HccsResets = buildHccsResets(m)
+	data.DriverDoorbells, data.DriverDoorbellRatio = buildDriverDoorbells(m)
 	return data, nil
 }
 
