@@ -681,6 +681,34 @@ msprof 采样窗口对齐 token 吞吐：
 这不是工具没做，而是主机侧可观测面的边界：提交路径看得见，**计算任务的完成时间线只有设备侧
 （msprof op 级）能给**。把这条边界写清楚，比勉强用一个语义不符的计数器去推断更有价值。
 
+### 验证：op 级时间线（已授权重启后完成）
+
+在 3 并发受控负载下用 msprof 接管启动采集 180 秒（274 请求 / 12,967 tokens / 71.5 tok/s），
+解析 4.5 GB trace（20,052,923 条事件）后，此前"设备在 kernel 间隙空转"的推断被量化：
+
+| 事件 | 每 token 次数 | 累计耗时 |
+|---|---:|---:|
+| `aclrtMemcpyAsync` | **290** | 95.7 s |
+| `aclrtGetCurrentContext` | 154 | 5.9 s |
+| `aclrtLaunchKernelWithHostArgs` | 84 | 20.1 s |
+| `aclrtGetFuncBySymbol` | 76 | 6.3 s |
+| `aclrtQueryEventStatus` | 73 | 3.1 s |
+| `aclrtRecordEvent` | 53 | 10.8 s |
+| `aclrtMemsetAsync` | 8.4 | **50.3 s** |
+| `Node@launch`（图节点） | 8.8 | 40.9 s |
+| **`Runtime@EventSynchronize`** | 15 | **767.1 s** |
+
+三条结论：
+
+1. **单 token 约 290 次 memcpy、84 次 launch、154 次上下文查询**——计算被切得极碎，
+   且 `aclrtGetFuncBySymbol`(76)、`aclmdlRICaptureGetInfo`(44) 是与计算无关的纯 host 开销。
+2. **最大单项是"等事件"**：`EventSynchronize` 累计 767 秒，是 279 秒墙钟的 2.75 倍；
+   3 并发下 host 线程大部分时间在等设备事件。这与设备侧"所有 pipe ≤0.63"一致——
+   设备在等同步，不是在等算力或带宽。
+3. **清零比发射更贵**：`aclrtMemsetAsync` 累计 50.3 秒，是 launch（20.1 秒）的 2.5 倍。
+
+因此瓶颈定位为**实现层面的调用密度 + 同步等待**，而不是硬件能力。
+完整数据、复现步骤与运维事实见 [`docs/OP-LEVEL-VERIFICATION.md`](docs/OP-LEVEL-VERIFICATION.md)。
 ### 定位过程中修掉的三个工具盲区
 
 这类结论起初是**看不见**的，因为采集侧有三层静默缺口：

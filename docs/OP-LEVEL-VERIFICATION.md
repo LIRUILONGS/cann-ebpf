@@ -1,0 +1,100 @@
+# op 级验证：Orinfer 性能根因（授权重启后完成）
+
+> 执行时间：2026-12-01 23:49 – 2026-12-02 01:20（Asia/Shanghai）
+> 授权：用户明确允许重启，给予 3 小时窗口
+> 结论先行：**瓶颈是"每 token 的 API 调用密度"与随之而来的同步等待，不是算力、带宽或排队。**
+
+---
+
+## 1. 做了什么
+
+1. **验证 systemd 重启路径**（此前从未验证过）：失败，原因是手工进程仍占用 `:8000`，
+   新实例报 `Listener bind failed: Address already in use`。→ 必须先停旧进程。
+2. **尝试免重启动态挂载**：`msprof --dynamic=on --pid=<pid>` 报 `no valid pid values`，
+   与 CANN 9.0.1 的行为一致。**动态挂载不可用**，必须由 msprof 接管启动。
+3. **msprof 接管启动**（`--task-time=l1 --aic-mode=task-based --aic-metrics=PipeUtilization`），
+   在 3 并发受控负载下采集 180 秒，然后**恢复原始启动脚本并重启回正常模式**。
+4. 采集期间施加的负载：274 个请求、12,967 generated tokens、71.5 tok/s、0 错误。
+
+## 2. 关键数据（180 秒窗口，20,052,923 条 trace 事件，墙钟 279s）
+
+| 事件 | 次数 | **每 token** | 累计耗时 (s) |
+|---|---:|---:|---:|
+| `aclrtMemcpyAsync` | 3,759,216 | **290** | 95.7 |
+| `aclrtGetCurrentContext` | 1,997,119 | **154** | 5.9 |
+| `aclrtLaunchKernelWithHostArgs` | 1,094,358 | **84** | 20.1 |
+| `aclrtGetFuncBySymbol` | 980,872 | 76 | 6.3 |
+| `aclrtQueryEventStatus` | 946,038 | 73 | 3.1 |
+| `aclrtRecordEvent` | 690,624 | 53 | 10.8 |
+| `aclmdlRICaptureGetInfo` | 575,232 | 44 | 0.3 |
+| `aclrtMemsetAsync` | 108,928 | 8.4 | **50.3** |
+| `aclmdlRIExecuteAsync` | 136,152 | 10.5 | 4.5 |
+| `Node@launch`（图节点） | 113,472 | 8.8 | 40.9 |
+| `hcom_allReduce_` | 51,056 | 3.9 | 18.2 |
+| **`Runtime@EventSynchronize`** | 191,267 | 15 | **767.1** |
+
+注：累计耗时是**跨线程相加**，会超过 279 秒墙钟；它衡量"这类调用总共占用了多少线程时间"。
+
+## 3. 结论
+
+### 3.1 单 token 需要约 290 次 memcpy、84 次 launch、154 次上下文查询、53 次事件记录
+
+计算被切成极细的碎片。`aclrtGetFuncBySymbol` 每 token 76 次、`aclmdlRICaptureGetInfo` 44 次，
+这些是**与计算无关的纯 host 开销**。
+
+### 3.2 最大的时间项是"等事件"，不是"算"
+
+`Runtime@EventSynchronize` 累计 **767 秒**，是墙钟 279 秒的 2.75 倍——在 3 并发下，
+host 线程大部分时间在等设备事件。这与设备侧"所有 pipe ≤ 0.63、最忙 mte2 0.57"完全一致：
+**设备在等同步，而不是在等数据或算力。**
+
+### 3.3 清零开销超过发射开销
+
+`aclrtMemsetAsync` 累计 **50.3 秒**，是 `aclrtLaunchKernelWithHostArgs`（20.1 秒）的 **2.5 倍**；
+每 token 约 8.4 次 memset。这部分是纯粹的缓冲区清零。
+
+### 3.4 与既有结论的关系
+
+- **确认**：此前从 eBPF 侧测得的"每 token 约 58 次 launch"同量级（本次 84 次，含图节点与
+  不同采样口径）；"host 合计 <1 核"也一致（单次调用仍便宜，问题是**次数**）。
+- **推进**：此前只能说"设备在 kernel 间隙空转"，现在给出**间隙成因**：
+  `EventSynchronize` 累计 767s 说明线程在等事件；290 次 memcpy/token 说明数据搬运被切碎。
+- **未改变**：加并发（实测最大并发 38 < 上限 64）、扩前缀缓存（收益不确定）、调 MTP（接受率 71.7%）都不是主要杠杆。
+
+## 4. 建议（基于新证据重排）
+
+| # | 建议 | 依据 | 需重启 |
+|---|---|---|---|
+| 1 | 向服务方反馈：单 token 290 次 memcpy、8.4 次 memset、154 次 GetCurrentContext | 上述计数，属实现层面的调用密度问题 | 否（是反馈/优化诉求） |
+| 2 | 优先查 `EventSynchronize` 的等待对象（是否可按流粒度合并） | 767s 累计等待，是最大单项 | 是（需改实现） |
+| 3 | 评估消减 memset（缓冲区复用而非每次清零） | 50.3s 累计，2.5× 于发射 | 是 |
+| 4 | 前缀缓存扩容 | 命中率 89.8% 已很高，收益依赖未测参数 | 是 |
+
+## 5. 运维事实（必须记录）
+
+- 期间共重启 4 次（含 2 次失败的空跑：一次是 systemd 撞端口，一次是我漏打 msprof 补丁）。
+- 最终状态：**原始启动脚本已恢复**（`grep -c 'exec /opt/orinfer/bin/orinfer'` = 1），
+  服务以正常模式运行，`/metrics` 200。
+- **重启后外部客户端流量没有回流**：恢复后 30 秒内 generated +0、请求 0。
+  服务本身健康（能接受请求），但上游不再发送。需要人工确认上游客户端/网关是否需要重连或重启。
+- 60 GB profiling 原始数据已删除，磁盘回到 39G 使用量。
+
+## 6. 复现
+
+```bash
+# 1) 备份并打补丁（容器内）
+cp -a /workspace/run/start-orinfer.sh /workspace/run/start-orinfer.sh.orig-before-msprof
+# 把 exec /opt/orinfer/bin/orinfer ... 换成：
+# exec msprof --output=/tmp/msprof-run --task-time=l1 --aic-mode=task-based \
+#      --ai-core=on --aic-metrics=PipeUtilization --ascendcl=on --runtime-api=on \
+#      /opt/orinfer/bin/orinfer ...
+# 2) 停旧实例（必须先停，否则端口冲突）
+# 3) docker exec -d <WORKLOAD_CONTAINER> sh -c 'cd /workspace/run && exec ./start-orinfer.sh >> server-clean.log 2>&1'
+# 4) 施加受控负载 180s
+# 5) SIGTERM orinfer，等 msprof 导出（约 5 分钟，原始数据 60GB）
+# 6) 恢复脚本并重启
+```
+
+注意：`--export` / `--analyze` 生成的 CSV 在本环境没有产出，最终是从
+`mindstudio_profiler_output/msprof_*.json`（4.5 GB trace）流式解析得到本文数据。
+`--storage-limit` 不接受纯数字，需带单位，建议直接不传。
