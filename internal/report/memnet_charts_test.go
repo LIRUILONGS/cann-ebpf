@@ -240,3 +240,45 @@ func TestBuildWithMetricsIncludesMemNetCharts(t *testing.T) {
 		}
 	}
 }
+
+// The probe-health metrics are emitted once per probe, distinguished only by the
+// "probe" label. Dropping it from the series label drew 46 anonymous lines in
+// figure 15, which cannot be attributed to any probe.
+func TestMemNetSeriesLabelKeepsProbe(t *testing.T) {
+	got := memNetSeriesLabel(MetricSeries{
+		Name:   "npu_mem_probe_entries_total",
+		Labels: map[string]string{"probe": "alloc_acl", "confidence": "probe", "tid": "all"},
+	})
+	if got != "probe=alloc_acl" {
+		t.Fatalf("label = %q, want probe=alloc_acl", got)
+	}
+	// Two different probes must not collapse to the same label.
+	a := memNetSeriesLabel(MetricSeries{Labels: map[string]string{"probe": "memcpy_acl"}})
+	b := memNetSeriesLabel(MetricSeries{Labels: map[string]string{"probe": "hal_alloc"}})
+	if a == b {
+		t.Fatalf("distinct probes collapsed to %q", a)
+	}
+}
+
+// A real --memory --network --npu-smi-ext capture produced 604 eligible series.
+// The 256 default truncated 348 of them and three charts silently disappeared
+// (memcpy size mix, IOVA alloc size, TCP size), because those charts are
+// projected from series that the truncation removed. The CLI default must stay
+// above a realistic capture's series count.
+func TestMemNetChartSeriesSurviveRealisticCapture(t *testing.T) {
+	m := writeMemnetFixture(t)
+	// Simulate a capture whose series count exceeds the old 256 ceiling by
+	// padding with unrelated series.
+	padding := make([]MetricSeries, 0, 700)
+	for i := 0; i < 700; i++ {
+		padding = append(padding, MetricSeries{
+			Name: "unrelated_series_" + padInt(i), Kind: "gauge", Source: "proc",
+			V: []float64{1}, T: []float64{0},
+		})
+	}
+	m.Series = append(m.Series, padding...)
+	charts := buildMemNetCharts(m)
+	if len(charts) != 16 {
+		t.Fatalf("charts = %d (%v) with %d series, want all 16", len(charts), memnetSeqs(charts), len(m.Series))
+	}
+}

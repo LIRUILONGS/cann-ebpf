@@ -339,9 +339,14 @@ func memNetSeriesFromMetric(series MetricSeries, chartKind string) (MemNetSeries
 // the label set instead of the Device field; without that, every card's line
 // would come out as the same empty label and collapse into one indistinguishable
 // series.
+//
+// "probe" is included because the probe-health metrics (entries, dropped,
+// missing_inflight, observability_ok) are emitted once per probe with the probe
+// name in that label and nothing else distinguishing. Dropping it drew 46
+// anonymous lines in one chart, which is unreadable and impossible to attribute.
 func memNetSeriesLabel(series MetricSeries) string {
 	var parts []string
-	for _, key := range []string{"kind", "route", "policy", "bw", "p2p", "page_type", "comm"} {
+	for _, key := range []string{"kind", "route", "policy", "bw", "p2p", "page_type", "comm", "probe"} {
 		if value := strings.TrimSpace(series.Labels[key]); value != "" {
 			parts = append(parts, key+"="+value)
 		}

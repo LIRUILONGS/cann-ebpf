@@ -30,7 +30,13 @@ func cmdReport(args []string) int {
 	bucketCount := fs.Int("buckets", 160, "number of time buckets used by the heatmap and device busy chart")
 	deviceMode := fs.String("device-mode", "matched", "device embedding: matched or none")
 	deviceContainerID := fs.String("device-container-id", "", "container id used to translate device pid/tid when pidmap.json is absent")
-	maxSeries := fs.Int("max-series", 256, "maximum number of metric series embedded in the report")
+	// 1024, not 256: a real --memory --network --npu-smi-ext capture produced
+	// 604 eligible series. Truncating at 256 dropped 348 of them, and because the
+	// memnet/net chart families are projected from these series, three charts
+	// vanished entirely (memcpy size mix, IOVA alloc size, TCP size) with no
+	// visible error beyond a warning line. Memory is not the constraint here:
+	// embedding all 604 added ~280 KB to a 1.5 MB report.
+	maxSeries := fs.Int("max-series", 1024, "maximum number of metric series embedded in the report")
 	sweepPath := fs.String("sweep", "", "sweep.json manifest for the load-latency view (optional)")
 	opsPath := fs.String("ops", "", "ops.jsonl with per-op FLOPs/bytes evidence for Roofline (optional)")
 	eventsPath := fs.String("events", "", "events.jsonl with deployment/change annotations (optional)")
