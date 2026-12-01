@@ -1,0 +1,6 @@
+npu-smi: error: NPU device not found
+Loading driver information ................ failed
+<<< unexpected binary blob >>>
+        ??? : ???
+        : value-without-key
+        1234

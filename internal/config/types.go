@@ -150,6 +150,11 @@ type Probes struct {
 	Sched  Probe `yaml:"sched" json:"sched"`
 	Futex  Probe `yaml:"futex" json:"futex"`
 	Ioctl  Probe `yaml:"ioctl" json:"ioctl"`
+	// MemNet enables the memory/IOMMU eBPF observation (memcpy size mix, IOVA
+	// alloc/free paths, rcache hit rate, allocation mode). It is distinct from
+	// Memory, which is the CANN memory-API span category.
+	MemNet  Probe `yaml:"memnet" json:"memnet"`
+	Network Probe `yaml:"network" json:"network"`
 }
 
 type Probe struct {

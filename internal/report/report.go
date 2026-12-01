@@ -106,9 +106,14 @@ type Data struct {
 	// DriverDoorbells lists doorbell / submit handlers and their rates.
 	DriverDoorbells []DriverDoorbellRow `json:"driver_doorbells,omitempty"`
 	// DriverDoorbellRatio is the aggregate doorbell/submit rate ratio.
-	DriverDoorbellRatio float64  `json:"driver_doorbell_ratio,omitempty"`
-	Warnings            []string `json:"warnings"`
-	Notes               []string `json:"notes"`
+	DriverDoorbellRatio float64 `json:"driver_doorbell_ratio,omitempty"`
+	// MemNetCharts are the memory/IOMMU/network charts. They are built from the
+	// live metric series (source memnet-ebpf / net-ebpf) rather than from the
+	// static chart catalog, because those series exist only when --memory or
+	// --network ran and their count depends on which probes attached.
+	MemNetCharts []MemNetChart `json:"memnet_charts,omitempty"`
+	Warnings     []string      `json:"warnings"`
+	Notes        []string      `json:"notes"`
 }
 
 type RunInfo struct {

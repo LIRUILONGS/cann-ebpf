@@ -42,6 +42,8 @@ func cmdAttach(args []string) int {
 	metricsNPUBackend := fs.String("metrics-npu-backend", "auto", "NPU metrics backend: auto|dcmi|npu-smi|both|off")
 	metricsInterval := fs.Duration("metrics-interval", time.Second, "base interval for DCMI, process, cgroup, system and Prometheus metrics")
 	metricsDriver := fs.Bool("metrics-driver", false, "also collect NPU driver-layer eBPF metrics (kprobes + ioctl tracepoints)")
+	metricsMemory := fs.Bool("metrics-memory", false, "also collect memory/IOMMU eBPF metrics (memcpy size mix, IOVA paths, rcache hit rate, allocation mode)")
+	metricsNetwork := fs.Bool("metrics-network", false, "also collect network eBPF metrics (tcp send/recv, retransmit, loss, dev_queue_xmit)")
 	metricsProc := fs.Bool("metrics-proc", false, "also sample CPU/RSS for the discovered target PIDs")
 	metricsSystem := fs.Bool("metrics-system", false, "also sample host CPU/load/memory/PSI/disk/net/thermal/frequency metrics")
 	metricsDCMIExt := fs.Bool("metrics-dcmi-ext", false, "sample extended DCMI scalar metrics (AIVector/AICPU/CtrlCPU/NPU, clocks, HBM bandwidth/temperature, ECC, voltage, PCIe, health errors)")
@@ -144,9 +146,25 @@ func cmdAttach(args []string) int {
 		fmt.Fprintf(os.Stderr, "attach: %v\n", err)
 		return 2
 	}
+	// The profile's probes.memnet / probes.network switches enable the sources
+	// when the CLI flag was not given. An explicit flag wins in both directions,
+	// so --metrics-memory=0 still disables a profile-enabled probe.
+	explicitFlag := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { explicitFlag[f.Name] = true })
+	memNetFromConfig, netFromConfig := false, false
+	if profile != nil {
+		if !explicitFlag["metrics-memory"] {
+			memNetFromConfig = profile.Doc.Spec.Probes.MemNet.IsEnabled()
+		}
+		if !explicitFlag["metrics-network"] {
+			netFromConfig = profile.Doc.Spec.Probes.Network.IsEnabled()
+		}
+	}
 	metricSources, metricsWarnings, err := buildAttachMetricSources(attachMetricsConfig{
 		Mode: *metricsMode, NPUBackend: *metricsNPUBackend, Interval: *metricsInterval,
-		Driver:  *metricsDriver,
+		Driver: *metricsDriver,
+		Memory: *metricsMemory, Network: *metricsNetwork,
+		MemoryFromConfig: memNetFromConfig, NetworkFromConfig: netFromConfig,
 		DCMIExt: *metricsDCMIExt, DCMIExtInterval: *metricsDCMIExtInterval,
 		HCCS: *metricsHCCS, HCCSInterval: *metricsHCCSInterval,
 		PIDs: pids, ProcRoot: *procRoot, Proc: *metricsProc,

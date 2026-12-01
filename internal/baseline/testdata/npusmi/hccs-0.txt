@@ -1,0 +1,8 @@
+        NPU ID                         : 0
+        Chip ID                        : 0
+        HCCS Health Status             : OK
+        HCCS Link Speed                : [25 25 25 25 25 25 25 25]
+        HCCS Lane Mode                 : [4 4 4 4 4 4 4 4]
+        HCCS Link Lane List            : [0 1 2 3 4 5 6 7]
+        HCCS TX Packets                : [1024 1024 1024 1024 1024 1024 1024 1024]
+        HCCS RX Packets                : [1024 1024 1024 1024 1024 1024 1024 1024]

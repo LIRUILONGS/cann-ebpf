@@ -30,6 +30,7 @@ func BuildWithMetrics(in *diagnose.Input, m *MetricsData, opts Options) (Data, e
 			data.Metrics = m
 			data.HccsResets = buildHccsResets(m)
 			data.DriverDoorbells, data.DriverDoorbellRatio = buildDriverDoorbells(m)
+			data.MemNetCharts = buildMemNetCharts(m)
 			if hasNPUMetricSeries(m) {
 				data.Summary.HardwareAvailable = true
 			}
@@ -92,6 +93,7 @@ func BuildWithMetrics(in *diagnose.Input, m *MetricsData, opts Options) (Data, e
 	data.ViewsV2 = buildViewsV2ForData(&data, nil, m, opts)
 	data.HccsResets = buildHccsResets(m)
 	data.DriverDoorbells, data.DriverDoorbellRatio = buildDriverDoorbells(m)
+	data.MemNetCharts = buildMemNetCharts(m)
 	return data, nil
 }
 

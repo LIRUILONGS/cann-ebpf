@@ -67,6 +67,55 @@ func TestNPUSmiSourceConvertsLongFormat(t *testing.T) {
 	}
 }
 
+func TestNPUSmiSourceHeadroomAndProcesses(t *testing.T) {
+	fixture := `+------------------------------------------------------------------------------------------------+
+| NPU   Name                | Health        | Power(W)    Temp(C)           Hugepages-Usage(page)|
+| Chip                      | Bus-Id        | AICore(%)   Memory-Usage(MB)  HBM-Usage(MB)        |
++===========================+===============+====================================================+
+| 0     910B2               | OK            | 130.4       42                0    / 0             |
+| 0                         | 0000:C1:00.0  | 25          0    / 0          61404/ 65536         |
++===========================+===============+====================================================+
+| NPU   Chip                | Process id    | Process name             | Process memory(MB)      |
++---------------------------+---------------+--------------------------+-------------------------+
+| 0       0                 | 2796550       | /usr/local/Ascend/orinfer| 57610                   |
+| 0       0                 | 4242          | cpu_only                 | NA                      |
++===========================+===============+====================================================+
+`
+	source := NewNPUSmiSource("npu-smi", time.Second, time.Second)
+	source.Runner = func(context.Context, string, ...string) ([]byte, error) { return []byte(fixture), nil }
+	points, _, err := source.Collect(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 65536 - 61404 = 4132 MB of headroom on a 64 GB card.
+	assertPointValue(t, points, "npu_hbm_headroom_bytes", 4132*1024*1024)
+
+	var procs []Point
+	for _, point := range points {
+		if point.Name == "npu_hbm_proc_bytes" {
+			procs = append(procs, point)
+		}
+	}
+	if len(procs) != 2 {
+		t.Fatalf("proc points = %d, want 2: %+v", len(procs), procs)
+	}
+	byPID := map[string]Point{}
+	for _, point := range procs {
+		if point.Device != "NPU-0" {
+			t.Fatalf("proc device = %q, want NPU-0", point.Device)
+		}
+		byPID[point.Labels["pid"]] = point
+	}
+	orinfer := byPID["2796550"]
+	if orinfer.Value == nil || *orinfer.Value != 57610*1024*1024 || orinfer.Labels["type"] != "UNKNOWN" {
+		t.Fatalf("orinfer proc = %+v", orinfer)
+	}
+	// "NA" means the process holds host DDR, not that it holds 0 bytes of HBM.
+	if host := byPID["4242"]; host.Labels["type"] != "HOST" {
+		t.Fatalf("host-aside proc = %+v (want type=HOST)", host)
+	}
+}
+
 func TestHardwareSamplesToPointsHealth(t *testing.T) {
 	percent := 25.0
 	points := hardwareSamplesToPoints("dcmi", []hardware.Sample{{

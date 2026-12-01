@@ -2,6 +2,7 @@ package main
 
 import (
 	"io"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -30,8 +31,12 @@ func TestParseStacksCommandDefaults(t *testing.T) {
 	if cfg.KernelFilter != "all" || cfg.Raw || cfg.Profile != "vllm-ascend" || cfg.SymbolsPath != stacksDefaultSymbolsPath {
 		t.Fatalf("flags = %+v", cfg)
 	}
-	if cfg.Out != "runs/stacks-20261127T123456Z" {
-		t.Fatalf("out = %q", cfg.Out)
+	// The default output path is built with filepath.Join, so on Windows it is
+	// "runs\stacks-...". Comparing to a hard-coded POSIX string would assert the
+	// host platform rather than the code.
+	wantOut := filepath.Join("runs", "stacks-20261127T123456Z")
+	if cfg.Out != wantOut {
+		t.Fatalf("out = %q, want %q", cfg.Out, wantOut)
 	}
 }
 

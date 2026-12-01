@@ -453,6 +453,7 @@ footer { border-top: 1px solid var(--line); padding: 40px 0 54px; margin-top: 40
       <a href="#device">设备与链路</a>
       <a href="#runtime">进程 / 主机</a>
       <a href="#driver">驱动层</a>
+      <a href="#memnet" hidden>内存 / IOMMU / 网络</a>
       <a href="#flame">火焰图</a>
     </div>
     <div class="nav-right">
@@ -475,6 +476,7 @@ footer { border-top: 1px solid var(--line); padding: 40px 0 54px; margin-top: 40
       <a href="#device">设备与链路</a>
       <a href="#runtime">进程 / 主机 / 推理</a>
       <a href="#driver">驱动层</a>
+      <a href="#memnet" hidden>内存 / IOMMU / 网络</a>
       <a href="#flame">内核栈火焰图</a>
     </div>
   </div>
@@ -626,6 +628,20 @@ footer { border-top: 1px solid var(--line); padding: 40px 0 54px; margin-top: 40
       <p class="sec-desc">ioctl、HDC、任务门铃与 DMA/IOVA。当前驱动层是整机聚合，不能分卡；这里画的是本次快照的累计值，不是时间曲线。</p>
     </div>
     <div class="grid-charts" id="gridDriver"></div>
+  </div>
+</section>
+
+<section id="memnet" hidden>
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="sec-label">Memory / IOMMU / Net · uprobe + kprobe</span>
+      <h2 class="sec-title">内存与网络侧观测</h2>
+      <p class="sec-desc">
+        由 <code>memnet-ebpf</code> / <code>net-ebpf</code> 采集。本节只在对应探针本轮真正挂载并产出数据时出现；
+        探针未采到时整节隐藏，避免把「没采到」画成「为 0」。
+      </p>
+    </div>
+    <div class="grid-charts" id="gridMemNet"></div>
   </div>
 </section>
 
@@ -2289,6 +2305,181 @@ const DATA = __DATA__;
     });
   }
 
+  /* ---------------- memory / IOMMU / network charts ----------------
+   * These do NOT come from the static catalog above: that catalog is keyed by
+   * precomputed data/*.json files from the span pipeline. The memnet/net
+   * sources arrive as live cann.metrics.v1 series in DATA.metrics, so the Go
+   * side projects them into DATA.memnet_charts and we render that directly.
+   * When the array is absent or empty the whole section stays hidden, so a
+   * run without --memory never shows an empty axis that reads as "zero".
+   */
+  function buildMemNetSection() {
+    var section = $("#memnet");
+    var grid = $("#gridMemNet");
+    var charts = (D && D.memnet_charts) || [];
+    if (!section || !grid || !charts.length) return;
+
+    charts.forEach(function (cfg) {
+      var fig = document.createElement("figure");
+      fig.className = "chart-card span-6 tall";
+
+      var header = document.createElement("header");
+      var h4 = document.createElement("h4");
+      h4.textContent = (cfg.seq ? "图 " + cfg.seq + " · " : "") + (cfg.title || "");
+      header.appendChild(h4);
+      var src = document.createElement("span");
+      src.className = "src";
+      src.textContent = (cfg.source || "") + (cfg.subtitle ? " · " + cfg.subtitle : "");
+      header.appendChild(src);
+      fig.appendChild(header);
+
+      if (cfg.question) {
+        var q = document.createElement("p");
+        q.className = "sec-desc";
+        q.style.margin = "0 0 8px";
+        q.textContent = cfg.question;
+        fig.appendChild(q);
+      }
+
+      var box = document.createElement("div");
+      box.className = "chart";
+      fig.appendChild(box);
+
+      if (cfg.note) {
+        var note = document.createElement("p");
+        note.className = "chart-note";
+        note.textContent = cfg.note;
+        fig.appendChild(note);
+      }
+
+      grid.appendChild(fig);
+
+      var chart = echarts.init(box);
+      chart.setOption(memNetOption(cfg));
+      pending.add({ __cfg: { kind: "memNet" }, __fig: fig, resize: function () { chart.resize(); } });
+      instances.push({ resize: function () { chart.resize(); } });
+    });
+
+    section.hidden = false;
+    var navLink = $('a[href="#memnet"]');
+    if (navLink && navLink.parentElement) navLink.parentElement.hidden = false;
+  }
+
+  /* memNetOption builds the ECharts option for one memory/IOMMU chart. */
+  function memNetOption(cfg) {
+    var series = cfg.series || [];
+    var isBar = cfg.kind === "histogram";
+    var unit = cfg.unit || "";
+    var xAxis, eSeries = [];
+
+    if (isBar) {
+      // Histogram charts: one stacked bar per label, x = label, y = mean size.
+      xAxis = {
+        type: "category",
+        data: series.map(function (s) { return s.label || "all"; }),
+        axisLabel: { color: "#8b98b0", fontSize: 10 }
+      };
+      eSeries = [{
+        type: "bar",
+        data: series.map(function (s) { return s.mean; }),
+        itemStyle: { color: "#62a8ff" },
+        label: { show: true, position: "top", color: "#cfd8e6", fontSize: 10,
+                 formatter: function (p) { return fmtBytes(p.value, unit); } }
+      }];
+    } else {
+      // Time-series charts: one line per label. The x axis is the metric's own
+      // millisecond offsets, which the projection already rebased.
+      var tLen = series.reduce(function (m, s) { return Math.max(m, (s.t || []).length); }, 0);
+      var xData = [];
+      for (var i = 0; i < tLen; i++) xData.push(i);
+      xAxis = { type: "category", data: xData, show: false };
+      eSeries = series.map(function (s, idx) {
+        var color = ["#62a8ff", "#ff7a9c", "#43d9a3", "#ffb040", "#b388ff", "#59c2d6"][idx % 6];
+        var line = {
+          type: "line",
+          name: s.label || "all",
+          data: s.v || [],
+          showSymbol: false,
+          smooth: false,
+          lineStyle: { width: 1.5 },
+          itemStyle: { color: color }
+        };
+        if (cfg.kind === "counter") {
+          // Counters are cumulative; showing the delta is what a reader wants.
+          line.data = memNetDelta(s.v || []);
+        }
+        return line;
+      });
+    }
+
+    var option = {
+      animation: false,
+      grid: { left: 52, right: 16, top: series.length > 1 ? 34 : 16, bottom: 28 },
+      tooltip: { trigger: isBar ? "item" : "axis" },
+      xAxis: xAxis,
+      yAxis: {
+        type: "value",
+        axisLabel: { color: "#8b98b0", fontSize: 10,
+                     formatter: function (v) { return fmtBytes(v, unit); } },
+        splitLine: { lineStyle: { color: "rgba(139,152,176,0.15)" } }
+      },
+      series: eSeries
+    };
+    if (!isBar && series.length > 1) {
+      option.legend = { top: 0, textStyle: { color: "#cfd8e6", fontSize: 10 }, itemWidth: 12, itemHeight: 8 };
+    }
+    if (cfg.kind === "ratio") {
+      option.yAxis.min = 0;
+      option.yAxis.max = 1;
+      option.yAxis.axisLabel.formatter = function (v) { return (v * 100).toFixed(0) + "%"; };
+    }
+    if (cfg.threshold_set && cfg.threshold != null) {
+      var markLabel = cfg.threshold_label || String(cfg.threshold);
+      if (!option.series.length) return option;
+      option.series[0].markLine = {
+        silent: true,
+        symbol: "none",
+        lineStyle: { color: "#ff7a9c", type: "dashed", width: 1 },
+        label: { formatter: markLabel, color: "#ff7a9c", fontSize: 10, position: "insideEndTop" },
+        data: [{ yAxis: cfg.threshold }]
+      };
+    }
+    return option;
+  }
+
+  /* memNetDelta turns a cumulative counter into per-interval increments. A
+   * negative step is a counter reset (process restart); clamping to 0 keeps the
+   * plot honest instead of drawing a spike that never happened. */
+  function memNetDelta(values) {
+    var out = [];
+    for (var i = 0; i < values.length; i++) {
+      if (i === 0) { out.push(0); continue; }
+      var d = values[i] - values[i - 1];
+      out.push(d < 0 ? 0 : d);
+    }
+    return out;
+  }
+
+  /* fmtBytes renders a value in the natural reading unit for its metric. */
+  function fmtBytes(v, unit) {
+    if (v == null || isNaN(v)) return "";
+    if (unit === "ratio") return (v * 100).toFixed(1) + "%";
+    if (unit === "bytes") {
+      var abs = Math.abs(v);
+      if (abs >= 1073741824) return (v / 1073741824).toFixed(1) + " G";
+      if (abs >= 1048576) return (v / 1048576).toFixed(1) + " M";
+      if (abs >= 1024) return (v / 1024).toFixed(1) + " K";
+      return String(Math.round(v));
+    }
+    if (unit === "nanoseconds") {
+      if (Math.abs(v) >= 1e6) return (v / 1e6).toFixed(1) + "ms";
+      if (Math.abs(v) >= 1e4) return (v / 1e3).toFixed(0) + "µs";
+      return Math.round(v) + "ns";
+    }
+    if (Math.abs(v) >= 1000) return new Intl.NumberFormat("en-US").format(Math.round(v));
+    return String(Math.round(v * 100) / 100);
+  }
+
   function init() {
     buildGroup($("#gridHost"), HOST);
     buildGroup($("#gridDevice"), DEVICE);
@@ -2296,6 +2487,7 @@ const DATA = __DATA__;
     buildGroup($("#gridSystem"), SYSTEM, { tabPanel: "system" });
     buildGroup($("#gridOrinfer"), ORINFER, { tabPanel: "orinfer" });
     buildGroup($("#gridDriver"), DRIVER, { tabPanel: "driver" });
+    buildMemNetSection();
 
     // hero spark
     var hspark = $("#heroSpark");

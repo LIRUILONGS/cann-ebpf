@@ -10,21 +10,29 @@ import (
 )
 
 type attachMetricsConfig struct {
-	Mode            string
-	NPUBackend      string
-	Interval        time.Duration
-	Driver          bool
-	DCMIExt         bool
-	DCMIExtInterval time.Duration
-	HCCS            bool
-	HCCSInterval    time.Duration
-	PIDs            []int
-	ProcRoot        string
-	Proc            bool
-	Cgroups         []string
-	System          bool
-	Prometheus      []prometheusSpec
-	Include         []string
+	Mode       string
+	NPUBackend string
+	Interval   time.Duration
+	Driver     bool
+	Memory     bool
+	Network    bool
+	// MemoryFromConfig/NetworkFromConfig let the profile's probes.memnet /
+	// probes.network switch enable the source when the corresponding CLI flag
+	// was not given on the command line. An explicit flag always wins, so
+	// --metrics-memory still works with a profile that disables it.
+	MemoryFromConfig  bool
+	NetworkFromConfig bool
+	DCMIExt           bool
+	DCMIExtInterval   time.Duration
+	HCCS              bool
+	HCCSInterval      time.Duration
+	PIDs              []int
+	ProcRoot          string
+	Proc              bool
+	Cgroups           []string
+	System            bool
+	Prometheus        []prometheusSpec
+	Include           []string
 }
 
 // buildAttachMetricSources reuses the standalone sample sources for the
@@ -119,6 +127,22 @@ func buildAttachMetricSources(config attachMetricsConfig) ([]metrics.Source, []s
 			warnings = append(warnings, "driver-ebpf metrics skipped: no target PIDs")
 		} else {
 			sources = append(sources, metrics.NewDriverEBPFSource(config.PIDs, config.Interval, 3*time.Second))
+		}
+	}
+	wantMemory := config.Memory || config.MemoryFromConfig
+	wantNetwork := config.Network || config.NetworkFromConfig
+	if wantMemory {
+		if len(config.PIDs) == 0 {
+			warnings = append(warnings, "memnet-ebpf metrics skipped: no target PIDs")
+		} else {
+			sources = append(sources, metrics.NewMemNetEBPFSource(config.PIDs, config.Interval, 3*time.Second))
+		}
+	}
+	if wantNetwork {
+		if len(config.PIDs) == 0 {
+			warnings = append(warnings, "net-ebpf metrics skipped: no target PIDs")
+		} else {
+			sources = append(sources, metrics.NewNetEBPFSource(config.PIDs, config.Interval, 3*time.Second))
 		}
 	}
 	for _, spec := range config.Prometheus {

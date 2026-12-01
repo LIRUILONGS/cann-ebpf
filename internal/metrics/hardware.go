@@ -130,7 +130,60 @@ func (s *NPUSmiSource) Collect(ctx context.Context) ([]Point, []string, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("npu-smi parse: %w", err)
 	}
-	return hardwareSamplesToPoints("npu-smi", samples), nil, nil
+	points := hardwareSamplesToPoints("npu-smi", samples)
+	// The process table rides along with `npu-smi info`, so the per-process HBM
+	// view costs no extra fork. A parse failure here must not sink the device
+	// samples, which are the more important half of the output.
+	if attrs, perr := hardware.ParseNPUSmiProcesses(raw); perr == nil {
+		points = append(points, npusmiProcessPoints(attrs)...)
+	} else {
+		points = append(points, unavailablePoint("npu_hbm_proc_bytes", "npu-smi"))
+	}
+	return points, nil, nil
+}
+
+// unavailablePoint reports a metric the source could not produce this round. It
+// emits `available=false` with a reason rather than a 0, because a zero would be
+// read as "no GPU memory is held by any process" on a 89%-full card.
+func unavailablePoint(name, source string) Point {
+	point := Gauge(name, "bytes", 0, map[string]string{
+		"status": "unavailable", "available": "false", "source": source,
+	})
+	point.Source = source
+	return point
+}
+
+// npusmiProcessPoints turns the npu-smi process table into per-process HBM
+// gauges. Every row carries `pid`, `name`, `device`, `chip` and `type`
+// (HBM/DDR) so a series never merges across cards or memory types.
+func npusmiProcessPoints(attrs []hardware.NPUSmiProcessAttr) []Point {
+	var points []Point
+	for _, attr := range attrs {
+		labels := map[string]string{
+			"pid":  strconv.FormatInt(attr.PID, 10),
+			"name": attr.Name,
+		}
+		device := ""
+		if attr.NPUID >= 0 {
+			device = fmt.Sprintf("NPU-%d", attr.NPUID)
+			labels["chip"] = strconv.Itoa(attr.ChipID)
+		}
+		memType := attr.MemType
+		if memType == "" {
+			if attr.HostAside {
+				memType = "HOST"
+			} else {
+				memType = "UNKNOWN"
+			}
+		}
+		labels["type"] = memType
+		bytes := float64(attr.MemoryMB) * 1024 * 1024
+		point := Gauge("npu_hbm_proc_bytes", "bytes", bytes, labels)
+		point.Source = "npu-smi"
+		point.Device = device
+		points = append(points, point)
+	}
+	return points
 }
 
 func hardwareSamplesToPoints(source string, samples []hardware.Sample) []Point {
@@ -187,6 +240,14 @@ func hardwareSamplesToPoints(source string, samples []hardware.Sample) []Point {
 		if sample.HBMUsedMB != nil && sample.HBMTotalMB != nil && *sample.HBMTotalMB > 0 {
 			ratio := float64(*sample.HBMUsedMB) / float64(*sample.HBMTotalMB)
 			addGauge("npu_hbm_used_ratio", "ratio", &ratio, baseLabels)
+			// Headroom is the same fact as free_bytes, kept as an explicit
+			// gauge because that is the number an OOM/size-raise decision
+			// actually reads. It is only emitted when total is known.
+			headroom := float64(*sample.HBMTotalMB-*sample.HBMUsedMB) * 1024 * 1024
+			if headroom < 0 {
+				headroom = 0
+			}
+			addGauge("npu_hbm_headroom_bytes", "bytes", &headroom, baseLabels)
 		}
 		if sample.MemoryUsedMB != nil {
 			bytes := float64(*sample.MemoryUsedMB) * 1024 * 1024

@@ -449,6 +449,124 @@ func ParseNPUSmiPCIeErr(data []byte) (Sample, error) {
 	return sample, nil
 }
 
+// --- npu-smi process table -----------------------------------------------
+//
+// `npu-smi info` prints a per-process table after the device blocks:
+//
+//	+------------------------------------------------------------------+
+//	| NPU   Chip   Process id   Process name      Process memory(MB)  |
+//	+==============+==========+=================+====================+
+//	| 0     0      2796550      /usr/.../orinfer 57610                |
+//	+------------------------------------------------------------------+
+//
+// A row whose NPU column does not parse is skipped rather than guessed: a
+// mis-attributed sample would silently move another card's memory.
+
+var (
+	npusmiProcHeaderRE = regexp.MustCompile(`(?i)process\s*(id|name|memory)`)
+	npusmiProcSepRE    = regexp.MustCompile(`^\+[=\-+|]*\+$`)
+	npusmiMemPairRE    = regexp.MustCompile(`(?i)^(\d+)\s*/\s*(\d+)$`)
+)
+
+// NPUSmiProcessAttr is one row of the npu-smi process table.
+type NPUSmiProcessAttr struct {
+	NPUID     int // negative when the NPU column was blank
+	ChipID    int // negative when the Chip column was blank
+	PID       int64
+	Name      string
+	MemoryMB  int64
+	MemTotal  int64  // >0 when npu-smi printed "used/total"
+	MemType   string // "HBM", "DDR" or empty
+	HostAside bool   // npu-smi printed "NA": memory is in host DDR
+}
+
+// ParseNPUSmiProcesses parses the process table of `npu-smi info`. It returns an
+// empty slice (not an error) when no process rows are present: an idle card
+// legitimately has none.
+func ParseNPUSmiProcesses(data []byte) ([]NPUSmiProcessAttr, error) {
+	var out []NPUSmiProcessAttr
+	inTable := false
+	for _, raw := range strings.Split(string(data), "\n") {
+		line := strings.TrimSpace(raw)
+		if !strings.HasPrefix(line, "|") && !strings.HasPrefix(line, "+") {
+			if inTable && len(out) > 0 {
+				break // table ended
+			}
+			continue
+		}
+		if !inTable {
+			if npusmiProcHeaderRE.MatchString(line) && strings.Contains(strings.ToLower(line), "process") {
+				inTable = true
+			}
+			continue
+		}
+		if npusmiProcSepRE.MatchString(line) || npusmiProcHeaderRE.MatchString(line) {
+			continue
+		}
+		if attr, ok := parseNPUSmiProcRow(line); ok {
+			out = append(out, attr)
+		}
+	}
+	return out, nil
+}
+
+func parseNPUSmiProcRow(line string) (NPUSmiProcessAttr, bool) {
+	cells := splitCells(line)
+	if len(cells) < 4 {
+		return NPUSmiProcessAttr{}, false
+	}
+	attr := NPUSmiProcessAttr{NPUID: -1, ChipID: -1}
+	// Cell 0 packs two columns ("NPU   Chip"); the remaining columns are
+	// process id, then the name (which may contain spaces), then memory.
+	ids := strings.Fields(cells[0])
+	if len(ids) == 0 {
+		return NPUSmiProcessAttr{}, false
+	}
+	npu, ok := parseNPUSmiInt(ids[0])
+	if !ok {
+		return NPUSmiProcessAttr{}, false
+	}
+	attr.NPUID = int(npu)
+	if len(ids) > 1 {
+		if chip, ok := parseNPUSmiInt(ids[1]); ok {
+			attr.ChipID = int(chip)
+		}
+	}
+	pid, ok := parseNPUSmiInt(cells[1])
+	if !ok || pid <= 0 {
+		return NPUSmiProcessAttr{}, false
+	}
+	attr.PID = pid
+	attr.Name = strings.TrimSpace(cells[2])
+	// Read the trailing memory columns. The first numeric cell encountered after
+	// the name is the memory column; the cell holding HBM/DDR tells us which.
+	for _, cell := range cells[3:] {
+		upper := strings.ToUpper(strings.TrimSpace(cell))
+		switch {
+		case strings.Contains(upper, "HBM"):
+			attr.MemType = "HBM"
+		case strings.Contains(upper, "DDR"):
+			attr.MemType = "DDR"
+		case upper == "NA":
+			attr.HostAside = true
+		default:
+			if m := npusmiMemPairRE.FindStringSubmatch(upper); m != nil {
+				used, err1 := strconv.ParseInt(m[1], 10, 64)
+				total, err2 := strconv.ParseInt(m[2], 10, 64)
+				if err1 == nil && err2 == nil {
+					attr.MemoryMB = used
+					attr.MemTotal = total
+				}
+				continue
+			}
+			if v, ok := parseNPUSmiInt(upper); ok && attr.MemoryMB == 0 && attr.MemTotal == 0 {
+				attr.MemoryMB = v
+			}
+		}
+	}
+	return attr, true
+}
+
 // MergeSample copies every metric that dst does not already have from src. It
 // lets the metrics package assemble one cann.hardware.v1 sample per device from
 // several `-t` outputs: first writer wins, nil/unknown stays distinct from zero.

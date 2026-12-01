@@ -55,6 +55,8 @@ type sampleConfig struct {
 	Interval        time.Duration
 	Duration        time.Duration
 	Driver          bool
+	Memory          bool
+	Network         bool
 	DCMI            bool
 	NPUSMI          bool
 	NPUSMIExt       bool
@@ -134,6 +136,8 @@ func parseSampleArgs(args []string) (*sampleConfig, error) {
 	duration := fs.Duration("duration", 0, "collection duration; 0 means until SIGINT/SIGTERM")
 	dcmi := fs.Bool("dcmi", false, "sample the dcmi_probe backend")
 	driver := fs.Bool("driver", false, "sample NPU driver-layer eBPF metrics (kprobes + ioctl tracepoints; requires --pid)")
+	memory := fs.Bool("memory", false, "sample memory/IOMMU eBPF metrics: memcpy size mix, IOVA alloc/free paths, rcache hit rate, allocation mode (requires --pid)")
+	network := fs.Bool("network", false, "sample network eBPF metrics: tcp send/recv, retransmit, loss, dev_queue_xmit (requires --pid)")
 	npuSMI := fs.Bool("npu-smi", false, "sample npu-smi info (minimum interval 5s)")
 	npuSMIExt := fs.Bool("npu-smi-ext", false, "sample extended npu-smi fields: clocks, HBM bandwidth util, ECC, voltage, PCIe errors (30s interval)")
 	dcmiExt := fs.Bool("dcmi-ext", false, "sample extended DCMI fields: AIVector/AICPU/CtrlCPU/NPU utilisation, clocks, HBM bandwidth/temperature, ECC, voltage, PCIe errors, health error count (10s interval)")
@@ -208,7 +212,8 @@ func parseSampleArgs(args []string) (*sampleConfig, error) {
 	return &sampleConfig{
 		Out: *out, Interval: *interval, Duration: *duration,
 		Driver: *driver,
-		DCMI:   *dcmi, DCMIExt: *dcmiExt, DCMIExtInterval: *dcmiExtInterval,
+		Memory: *memory, Network: *network,
+		DCMI: *dcmi, DCMIExt: *dcmiExt, DCMIExtInterval: *dcmiExtInterval,
 		NPUSMI: *npuSMI, NPUSMIExt: *npuSMIExt, HCCS: *hccs, HCCSInterval: *hccsInterval,
 		MSProf: *msprof, MSProfContainer: *msprofContainer, MSProfInterval: *msprofInterval, MSProfDevices: msprofDeviceIDs,
 		System: *system, PIDs: append([]int(nil), pids...),
@@ -314,6 +319,20 @@ func buildSampleSources(config *sampleConfig) ([]metrics.Source, error) {
 			return nil, fmt.Errorf("--driver requires at least one --pid")
 		}
 		sources = append(sources, metrics.NewDriverEBPFSource(config.PIDs, config.Interval, 3*time.Second))
+	}
+	if config.Memory {
+		// Memory/IOMMU probes are uprobes on CANN userspace symbols plus kprobes
+		// on the IOMMU core, so they need the workload PID to scope the uprobes.
+		if len(config.PIDs) == 0 {
+			return nil, fmt.Errorf("--memory requires at least one --pid")
+		}
+		sources = append(sources, metrics.NewMemNetEBPFSource(config.PIDs, config.Interval, 3*time.Second))
+	}
+	if config.Network {
+		if len(config.PIDs) == 0 {
+			return nil, fmt.Errorf("--network requires at least one --pid")
+		}
+		sources = append(sources, metrics.NewNetEBPFSource(config.PIDs, config.Interval, 3*time.Second))
 	}
 	for _, spec := range config.Prometheus {
 		source, err := metrics.NewPrometheusSource(metrics.PrometheusConfig{

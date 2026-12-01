@@ -430,6 +430,29 @@ func TestMetricPriorityKeepsVLLMColonSeries(t *testing.T) {
 	}
 }
 
+func TestMetricPriorityPutsIOVAAboveHBM(t *testing.T) {
+	// The small-packet IOMMU amplification is the finding; HBM water level is
+	// the chronic background state. If HBM ever sorts first again, the report's
+	// 128-series budget silently drops the evidence that explains latency.
+	iova := metricPriority("npu_iova_rcache_hit_ratio")
+	memcpy := metricPriority("npu_memcpy_size_bytes_bucket")
+	hbm := metricPriority("npu_hbm_used_ratio")
+	if iova >= hbm || memcpy >= hbm {
+		t.Fatalf("iova=%d memcpy=%d hbm=%d, want both < hbm", iova, memcpy, hbm)
+	}
+	// Probe self-health must outrank the generic tail so chart 15 stays visible.
+	health := metricPriority("npu_mem_observability_ok")
+	generic := metricPriority("process_cpu_seconds_total")
+	if health >= generic {
+		t.Fatalf("observability=%d generic=%d, want < generic", health, generic)
+	}
+	// Network metrics remain present but below the memory findings.
+	tcp := metricPriority("npu_tcp_retrans_ratio")
+	if tcp >= generic {
+		t.Fatalf("tcp=%d generic=%d, want < generic", tcp, generic)
+	}
+}
+
 func TestLoadMetricsHistogramUsesWindowDelta(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "metrics.jsonl")

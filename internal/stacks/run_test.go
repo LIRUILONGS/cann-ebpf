@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -30,14 +31,19 @@ func TestWriteAndLoadRun(t *testing.T) {
 		t.Fatalf("WriteRun: %v", err)
 	}
 
-	for _, name := range []string{FoldedFileName, MetaFileName, RawFileName} {
-		path := filepath.Join(dir, name)
-		info, err := os.Stat(path)
-		if err != nil {
-			t.Fatalf("stat %s: %v", path, err)
-		}
-		if got := info.Mode().Perm(); got != 0o644 {
-			t.Fatalf("%s mode = %o, want 644", name, got)
+	// Windows has no POSIX permission bits: os.Stat always reports 0666 for a
+	// regular file regardless of the mode it was created with, so asserting 0644
+	// there tests the platform, not the code.
+	if runtime.GOOS != "windows" {
+		for _, name := range []string{FoldedFileName, MetaFileName, RawFileName} {
+			path := filepath.Join(dir, name)
+			info, err := os.Stat(path)
+			if err != nil {
+				t.Fatalf("stat %s: %v", path, err)
+			}
+			if got := info.Mode().Perm(); got != 0o644 {
+				t.Fatalf("%s mode = %o, want 644", name, got)
+			}
 		}
 	}
 

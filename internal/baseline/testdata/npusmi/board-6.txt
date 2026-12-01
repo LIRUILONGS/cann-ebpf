@@ -1,0 +1,13 @@
+	NPU ID                         : 6
+	Chip ID                        : 0
+	Chip Type                      : Ascend
+	Chip Name                      : 910B2
+	Chip Version                   : V1
+	Board ID                       : 0x37
+	PCB ID                         : NA
+	BOM ID                         : 1
+	VDie ID                        : D281A664 0020CCD9 684B1B72 86D28485 104301E3
+	NDie ID                        : 00000000 00000000 00000000 00000000 00000000
+	Chip Position ID               : 0
+	PCIe Bus Info                  : 0000:06:00.0
+	Firmware Version               : 7.7.0.9.220

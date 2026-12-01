@@ -1,0 +1,9 @@
+        NPU0       NPU1       NPU2       NPU3       NPU4       NPU5       NPU6       NPU7       CPU Affinity
+        NPU0       X          HCCS       HCCS       HCCS       HCCS       HCCS       HCCS       HCCS       0-127
+        NPU1       HCCS       X          HCCS       HCCS       HCCS       HCCS       HCCS       HCCS       0-127
+        NPU2       HCCS       HCCS       X          HCCS       HCCS       HCCS       HCCS       HCCS       128-255
+        NPU3       HCCS       HCCS       HCCS       X          HCCS       HCCS       HCCS       HCCS       128-255
+        NPU4       HCCS       HCCS       HCCS       HCCS       X          HCCS       HCCS       HCCS       256-383
+        NPU5       HCCS       HCCS       HCCS       HCCS       HCCS       X          HCCS       HCCS       256-383
+        NPU6       HCCS       HCCS       HCCS       HCCS       HCCS       HCCS       X          SIO        384-511
+        NPU7       HCCS       HCCS       HCCS       HCCS       HCCS       HCCS       HCCS       X          384-511

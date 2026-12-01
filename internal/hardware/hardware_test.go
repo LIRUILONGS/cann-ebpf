@@ -129,3 +129,75 @@ func TestCollectorResultAvailability(t *testing.T) {
 		t.Fatalf("result = %+v", result)
 	}
 }
+
+// The process table must never leak process rows into the device table, and must
+// carry NPU id, pid and memory through intact.
+func TestParseNPUSmiProcesses(t *testing.T) {
+	attrs, err := ParseNPUSmiProcesses([]byte(npuSmiFixture))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if len(attrs) != 2 {
+		t.Fatalf("attrs = %d, want 2: %+v", len(attrs), attrs)
+	}
+	first := attrs[0]
+	if first.NPUID != 0 || first.ChipID != 0 || first.PID != 1452 {
+		t.Fatalf("row 0 identity = %+v", first)
+	}
+	if first.Name != "VLLMWorker_TP" || first.MemoryMB != 57999 || first.HostAside {
+		t.Fatalf("row 0 payload = %+v", first)
+	}
+	if attrs[1].NPUID != 1 || attrs[1].PID != 3962 || attrs[1].MemoryMB != 57998 {
+		t.Fatalf("row 1 = %+v", attrs[1])
+	}
+}
+
+// An idle card prints no process rows at all; that is not an error.
+func TestParseNPUSmiProcessesIdle(t *testing.T) {
+	idle := `| NPU   Name                | Health        | Power(W)    Temp(C)           Hugepages-Usage(page)|
+| 0     910B2               | OK            | 130.4       42                0    / 0             |
+`
+	attrs, err := ParseNPUSmiProcesses([]byte(idle))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if len(attrs) != 0 {
+		t.Fatalf("attrs = %d, want 0: %+v", len(attrs), attrs)
+	}
+}
+
+// A row without a parseable NPU column is dropped rather than attributed to
+// card 0, which would move another card's memory into the wrong series.
+func TestParseNPUSmiProcessesSkipsUnattributedRow(t *testing.T) {
+	data := `| NPU   Chip                | Process id    | Process name             | Process memory(MB)      |
++---------------------------+---------------+--------------------------+-------------------------+
+| -       0                 | 999           | orphan                   | 1024                    |
+| 2       0                 | 1000          | good                     | 2048                    | HBM              |
+`
+	attrs, err := ParseNPUSmiProcesses([]byte(data))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if len(attrs) != 1 {
+		t.Fatalf("attrs = %d, want 1: %+v", len(attrs), attrs)
+	}
+	if attrs[0].PID != 1000 || attrs[0].NPUID != 2 || attrs[0].MemType != "HBM" || attrs[0].MemoryMB != 2048 {
+		t.Fatalf("row = %+v", attrs[0])
+	}
+}
+
+// npu-smi prints "NA" when a process holds only host DDR; it must be marked as
+// such, never silently reported as 0 MB of HBM.
+func TestParseNPUSmiProcessesHostAside(t *testing.T) {
+	data := `| NPU   Chip                | Process id    | Process name             | Process memory(MB)      |
++---------------------------+---------------+--------------------------+-------------------------+
+| 0       0                 | 4242          | cpu_only                 | NA                      |
+`
+	attrs, err := ParseNPUSmiProcesses([]byte(data))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if len(attrs) != 1 || !attrs[0].HostAside || attrs[0].MemoryMB != 0 {
+		t.Fatalf("attrs = %+v", attrs)
+	}
+}

@@ -91,8 +91,11 @@ func (o *MetricsOptions) normalize() {
 	if o.MaxPoints <= 0 {
 		o.MaxPoints = 2000
 	}
+	// 128 rather than 64: the mem/IOMMU/net expansion adds ~40 named series, and
+	// most of them are per-device (8 cards) or per-pid. Truncating at 64 silently
+	// drops the IOVA series that carry the whole finding.
 	if o.MaxSeries <= 0 {
-		o.MaxSeries = 64
+		o.MaxSeries = 128
 	}
 }
 
@@ -600,7 +603,38 @@ func metricPriority(name string) int {
 		"orinfer_requests_running", "orinfer_requests_waiting",
 		"orinfer_request_time_to_first_token", "orinfer_request_latency",
 		"orinfer_generated_tokens", "orinfer_prompt_tokens",
-		"npu_aicore", "npu_ai_core", "npu_hbm", "npu_power", "npu_temperature",
+		// --- P0: the IOVA / memcpy amplification story (charts 1-5) ---
+		// These must outrank HBM water level: a card at 89% HBM is the
+		// chronic state, while the small-packet IOMMU amplification is the
+		// finding that explains the latency. Order within the group follows
+		// evidence strength (histograms and ratios before raw counters).
+		"npu_memcpy_size_bytes_bucket", "npu_memcpy_small_pkg_ratio",
+		"npu_iova_alloc_size_bytes_bucket", "npu_iova_rcache_hit_ratio",
+		"npu_iova_slowpath_ratio", "npu_iova_leak_ratio",
+		"npu_iova_alloc_latency_ns", "npu_dma_map_per_memcpy",
+		// --- P1: allocation mode and rate (charts 6-10) ---
+		"npu_memcpy_ops_total", "npu_memcpy_bytes_total",
+		"npu_iova_alloc_ops_total", "npu_iova_fastpath_total",
+		"npu_iova_slowpath_total", "npu_iova_free_total",
+		"npu_iova_rcache_get_total", "npu_iova_rcache_miss_total",
+		"npu_iova_rcache_insert_total", "npu_dma_map_ops_total",
+		"npu_hal_alloc_size_bytes_bucket", "npu_hal_alloc_latency_ns",
+		"npu_hal_alloc_ops_total", "npu_hal_alloc_bytes_total",
+		"npu_acl_alloc_ops_total", "npu_acl_alloc_fail_total", "npu_acl_free_ops_total",
+		"npu_devmm_alloc_pages_total", "npu_devmm_alloc_huge_total",
+		"npu_svm_map_bytes_total",
+		// --- P3: probe self-health must stay visible (chart 15) ---
+		"npu_mem_observability_ok", "npu_mem_probe_entries_total",
+		"npu_mem_probe_dropped_total", "npu_mem_probe_missing_inflight",
+		"npu_tcp_retrans_ratio", "npu_tcp_retrans_total", "npu_tcp_loss_total",
+		"npu_tcp_send_ops_total", "npu_tcp_send_bytes_total",
+		"npu_tcp_send_size_bytes_bucket", "npu_tcp_recv_ops_total",
+		"npu_dev_xmit_ops_total",
+		// --- P2: resource water level (charts 11-13) ---
+		"npu_hbm_headroom_bytes", "npu_hbm_used", "npu_hbm_bw", "npu_hbm_bandwidth",
+		"npu_hbm_proc_bytes", "npu_hbm_temp", "npu_hbm_free", "npu_hbm_total",
+		"npu_hbm",
+		"npu_aicore", "npu_ai_core", "npu_power", "npu_temperature",
 		"npu_aivector", "npu_ai_vector_core", "npu_aicpu", "npu_ctrlcpu", "npu_vectorcore",
 		"npu_soc", "npu_ndie", "npu_sfp", "npu_voltage", "npu_pcie",
 		"npu_hccs", "npu_health", "npu_process_memory", "npu_topology", "npu_device_cpu",
