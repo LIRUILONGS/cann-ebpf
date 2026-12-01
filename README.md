@@ -283,7 +283,9 @@ cann-ebpf report-once $PID_ARGS \
 
 [![完整报告长图：页头 → 结论 → host 调用 → 设备与链路 → 进程/主机/推理 → 驱动 → 内核栈火焰图](docs/images/report-full.jpg)](docs/images/report-full.jpg)
 
-> 上图是整页长截图（1,200 × 15,348，缩自 1,440 宽、95 张图 + 火焰图）。报告本身是单文件、离线可看、滚到哪加载到哪。
+> 上图是整页长截图（1,200 × 15,348，缩自 1,440 宽、95 张图 + 火焰图），按视口逐屏截取后拼接，所以不存在“滚动到一半图还没画完”的空白卡。
+>
+> 尾部几张 ECC / retry / error 卡片是一条贴着底部的直平线——那是**全 0 的真实数据**（标题与指标说明里都写了“应长期为 0”），不是没画出来。
 
 ```bash
 cann-ebpf report --input runs/<run> --stacks runs/<run>/stacks --out report.html
