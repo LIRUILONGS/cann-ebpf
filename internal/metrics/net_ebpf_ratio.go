@@ -141,38 +141,41 @@ func netRetransRatioPoint(retrans, sendOps uint64, processGroup string) (Point, 
 	return point, true
 }
 
-// netRetransSoftirqReason explains why the retransmit/loss counters cannot be
-// attributed. Kept as one constant so the status gauge, the tests and the docs
-// cannot drift apart.
-const netRetransSoftirqReason = "softirq_context: tcp_retransmit_skb/tcp_enter_loss run outside the " +
-	"target process, so bpf_get_current_pid_tgid() returns tgid 0 and the target_pids filter rejects every event"
+// netRetransPartialReason explains the coverage gap on the retransmit counters.
+// Kept as one constant so the status gauge, the warnings and the docs cannot
+// drift apart.
+const netRetransPartialReason = "partial_coverage: retransmit/loss events that fire from the " +
+	"retransmit timer run in softirq context where tgid is 0, so they cannot be attributed to the target; " +
+	"the counter counts the workload's own synchronous retransmits and is a LOWER BOUND"
+
+// netRetransRatioReason covers both facts about the derived ratio: its series
+// only exists for a tgid that sent or lost a segment, and its numerator is a
+// lower bound because softirq retransmits cannot be attributed.
+const netRetransRatioReason = "omitted_when_denominator_zero; numerator is a lower bound (see " +
+	"retransmit partial_coverage)"
 
 // netMetricStatus decides (status, reason) for one requested network metric.
 //
-// The retransmit and loss probes attach successfully but can never match the
-// target tgid: both kernel functions run in softirq context, where
-// bpf_get_current_pid_tgid() reports ksoftirqd (tgid 0) rather than the socket
-// owner. Measured with bpftrace on the reference host, tcp_retransmit_skb fired
-// 8 times in 10s and every hit was @tgid[0], while /proc/net/snmp RetransSegs
-// stayed flat. Calling those metrics "available" would present the resulting
-// absent series as a measured zero, so they are reported unavailable with the
-// cause spelled out.
+// The retransmit and loss hooks fire from two contexts. Measured with bpftrace
+// on the reference host over 30s: 21 calls, 4 attributable to orinfer
+// (tgid 2796550) and 16 at tgid 0. So the metric genuinely produces data and is
+// AVAILABLE; what it cannot do is see the softirq half.
+//
+// An earlier revision reported these metrics unavailable on the theory that they
+// could never be attributed. That was wrong, and it hid real data whenever the
+// workload retransmitted synchronously. The honest report is: available, with a
+// reason that says the number is a lower bound, plus unattributed events
+// surfaced separately (see netRetransCoverageWarnings).
 func netMetricStatus(name string, group uint32, attached bool, failureReason string) (string, string) {
 	if !attached {
 		return "unavailable", failureReason
 	}
-	// The ratio is derived from the retransmit counters, so when those cannot be
-	// attributed the ratio is unavailable for the SAME root cause. Checking the
-	// group first means the reason names the real defect instead of blaming a
-	// zero denominator that is itself a consequence of it.
-	if group == netGroupTCPRetrans {
-		return "unavailable", netRetransSoftirqReason
+	if group != netGroupTCPRetrans {
+		return "available", ""
 	}
+	// Attached and attributable, but only for the synchronous half.
 	if name == "npu_tcp_retrans_ratio" {
-		// Attached but process-scoped: the series only exists for a tgid that
-		// attempted a send or lost a segment. Saying so keeps an absent series
-		// from looking like a broken feed.
-		return "available", "omitted_when_denominator_zero"
+		return "available", netRetransRatioReason
 	}
-	return "available", ""
+	return "available", netRetransPartialReason
 }

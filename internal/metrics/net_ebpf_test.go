@@ -241,21 +241,35 @@ func TestNetMetricCatalogSizes(t *testing.T) {
 	}
 }
 
-// The retransmit and loss probes attach but can never match the target tgid:
-// tcp_retransmit_skb and tcp_enter_loss run in softirq context, where
-// bpf_get_current_pid_tgid() returns tgid 0 rather than the socket owner. Verified
-// on the reference host with bpftrace: 8 hits in 10s, all at @tgid[0], while
-// /proc/net/snmp RetransSegs stayed flat. They must not be reported as
-// "available", because an absent series then reads as a measured zero.
-func TestNetMetricStatusMarksSoftirqRetransUnavailable(t *testing.T) {
+// The retransmit and loss hooks fire from two contexts: the retransmit timer in
+// softirq (tgid 0, unattributable) and the sender's own synchronous call (tgid
+// of the workload). Measured with bpftrace on the reference host over 30s:
+// 21 calls, 4 attributable to orinfer, 16 at tgid 0.
+//
+// So the metrics DO produce data and must be reported available. An earlier
+// revision called them unavailable on the theory that attribution was
+// impossible; that hid the synchronous half. What must not regress is the
+// accompanying reason, which tells the reader the number is a lower bound.
+func TestNetMetricStatusReportsRetransAsPartialCoverage(t *testing.T) {
 	for _, name := range []string{"npu_tcp_retrans_total", "npu_tcp_loss_total"} {
 		status, reason := netMetricStatus(name, netGroupTCPRetrans, true, "")
-		if status != "unavailable" {
-			t.Fatalf("%s status = %q, want unavailable even though the probe is attached", name, status)
+		if status != "available" {
+			t.Fatalf("%s status = %q, want available (the synchronous half is attributable)", name, status)
 		}
-		if !strings.Contains(reason, "softirq_context") {
-			t.Fatalf("%s reason = %q, want the softirq explanation", name, reason)
+		if !strings.Contains(reason, "partial_coverage") {
+			t.Fatalf("%s reason = %q, want the partial_coverage explanation", name, reason)
 		}
+		if !strings.Contains(reason, "LOWER BOUND") {
+			t.Fatalf("%s reason = %q must state the count is a lower bound", name, reason)
+		}
+	}
+	// The ratio inherits both caveats: zero denominator and lower-bound numerator.
+	_, ratioReason := netMetricStatus("npu_tcp_retrans_ratio", netGroupTCPRetrans, true, "")
+	if !strings.Contains(ratioReason, "omitted_when_denominator_zero") {
+		t.Fatalf("ratio reason = %q, want the denominator rule", ratioReason)
+	}
+	if !strings.Contains(ratioReason, "lower bound") {
+		t.Fatalf("ratio reason = %q must carry the lower-bound caveat", ratioReason)
 	}
 }
 

@@ -322,6 +322,16 @@ func (s *NetEBPFSource) Collect(ctx context.Context) ([]Point, []string, error) 
 				"net-ebpf: mem_net agg_drops=%d for network groups %s; counts below may under-report",
 				stat.AggDrops, stat.Groups))
 		}
+		// For the retransmit group, missing_inflight counts events that fired
+		// from the retransmit timer in softirq context (tgid 0) and therefore
+		// could not be attributed to the target. Counting them is what keeps
+		// npu_tcp_retrans_total from silently reporting a lower bound as if it
+		// were the whole truth.
+		if stat.Groups == strconv.FormatUint(uint64(netGroupTCPRetrans), 10) && stat.MissingInflight > 0 {
+			warnings = append(warnings, fmt.Sprintf(
+				"net-ebpf: %d retransmit/loss events ran in softirq context and could not be attributed to the target; npu_tcp_retrans_total and npu_tcp_loss_total are lower bounds",
+				stat.MissingInflight))
+		}
 	}
 	return points, warnings, nil
 }

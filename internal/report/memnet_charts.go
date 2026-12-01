@@ -163,7 +163,7 @@ var memnetChartPlans = []memnetChartPlan{
 		Subtitle: "速率 · 重传 / 丢包",
 		Question: "网络是否拖慢了推理？",
 		Metrics:  []string{"npu_tcp_retrans_total", "npu_tcp_loss_total"},
-		Note:     "单机场景应恒为 0（无跨机流量）；多机部署才具备判别力。",
+		Note:     "只统计目标进程自身同步发起的重传；定时器触发的重传在软中断里跑，归因不到进程，所以这是下界。",
 	},
 	{
 		Seq: 15, Title: "探针健康度", Kind: "ratio", Unit: "count",
@@ -233,6 +233,9 @@ func buildMemNetCharts(m *MetricsData) []MemNetChart {
 			Threshold: plan.Threshold, ThresholdSet: plan.ThresholdSet,
 			ThresholdLabel: plan.ThresholdLabel, Note: plan.Note,
 		}
+		// origin[i] records which metric plan.Series[i] came from, so colliding
+		// labels can be qualified without adding state to the public struct.
+		var origin []string
 		for _, metric := range plan.Metrics {
 			for _, series := range byMetric[metric] {
 				ms, ok := memNetSeriesFromMetric(series, plan.Kind)
@@ -243,10 +246,19 @@ func buildMemNetCharts(m *MetricsData) []MemNetChart {
 					chart.Source = series.Source
 				}
 				chart.Series = append(chart.Series, ms)
+				origin = append(origin, metric)
 			}
 		}
 		if len(chart.Series) == 0 {
 			continue
+		}
+		// A chart that plots several metrics can end up with every line labelled
+		// the same way: figure 14 plots tcp retransmit and tcp loss, both on
+		// device "host", so both lines came out as "host" and neither the legend
+		// nor the tooltip said which was which. When the plan draws more than one
+		// metric and labels collide, qualify each label with a short metric tag.
+		if len(plan.Metrics) > 1 {
+			memnetDisambiguateMetricLabels(chart.Series, origin)
 		}
 		if chart.Kind == "histogram" {
 			chart.Series = memnetStackHistogram(chart.Series)
@@ -259,8 +271,50 @@ func buildMemNetCharts(m *MetricsData) []MemNetChart {
 	return charts
 }
 
-// memNetBookkeepingLabels are projected onto every point and carry no
-// information about which physical thing a line describes. They must not split
+// memnetDisambiguateMetricLabels qualifies colliding series labels with a short
+// tag derived from the metric they came from.
+//
+// It only acts when the same label appears more than once, so a chart whose
+// lines are already distinguishable (e.g. the slow/fast split, which differs by
+// route) is left alone. The tag is the metric name with the npu_ prefix and the
+// trailing _total/_ratio suffix trimmed: "npu_tcp_retrans_total" -> "tcp_retrans".
+func memnetDisambiguateMetricLabels(series []MemNetSeries, origin []string) {
+	counts := map[string]int{}
+	for i := range series {
+		counts[series[i].Label]++
+	}
+	for i := range series {
+		if counts[series[i].Label] < 2 {
+			continue
+		}
+		if i >= len(origin) || origin[i] == "" {
+			continue
+		}
+		tag := memnetMetricTag(origin[i])
+		if tag == "" {
+			continue
+		}
+		if series[i].Label == "" {
+			series[i].Label = tag
+		} else {
+			series[i].Label = series[i].Label + " " + tag
+		}
+		if series[i].Stack != "" {
+			series[i].Stack = series[i].Label
+		}
+	}
+}
+
+// memnetMetricTag shortens a metric name into a legend tag.
+func memnetMetricTag(metric string) string {
+	tag := strings.TrimPrefix(metric, "npu_")
+	for _, suffix := range []string{"_total", "_ratio"} {
+		tag = strings.TrimSuffix(tag, suffix)
+	}
+	return tag
+}
+
+// memNetBookkeepingLabels are projected onto every point and carry no// information about which physical thing a line describes. They must not split
 // a series.
 var memNetBookkeepingLabels = map[string]struct{}{
 	"source": {}, "confidence": {}, "cgroup": {}, "tid": {},

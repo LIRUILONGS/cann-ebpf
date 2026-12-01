@@ -193,19 +193,19 @@ func TestNetStatusDistinguishesDormantFromFailed(t *testing.T) {
 			t.Fatalf("%s status=%q want available (dormant, not failed)", name, metricStatus[name])
 		}
 	}
-	// Retransmit/loss are the exception, and it is not a matter of traffic:
-	// tcp_retransmit_skb and tcp_enter_loss run in softirq context, where
-	// bpf_get_current_pid_tgid() returns tgid 0, so the target_pids filter
-	// rejects every event even when retransmits do happen. Measured on the
-	// reference host with bpftrace: 8 hits in 10s, all at @tgid[0]. Reporting
-	// "available" would present the absent series as a measured zero.
+	// Retransmit/loss are available, but only partly covered: the retransmit
+	// timer runs in softirq (tgid 0) while the sender's synchronous retransmit
+	// runs in the workload's own context. Measured on the reference host over
+	// 30s: 21 calls, 4 attributable to orinfer, 16 at tgid 0. The status must
+	// say available AND carry the lower-bound caveat, otherwise the reader
+	// treats a partial count as complete.
 	for _, name := range []string{"npu_tcp_retrans_total", "npu_tcp_loss_total"} {
-		if metricStatus[name] != "unavailable" {
-			t.Fatalf("%s status=%q want unavailable (softirq-scoped, cannot be attributed)",
+		if metricStatus[name] != "available" {
+			t.Fatalf("%s status=%q want available (synchronous half is attributable)",
 				name, metricStatus[name])
 		}
-		if !strings.Contains(metricReason[name], "softirq_context") {
-			t.Fatalf("%s reason=%q want the softirq explanation", name, metricReason[name])
+		if !strings.Contains(metricReason[name], "partial_coverage") {
+			t.Fatalf("%s reason=%q want partial_coverage", name, metricReason[name])
 		}
 	}
 	if metricStatus["npu_dev_xmit_ops_total"] != "unavailable" {
@@ -214,10 +214,13 @@ func TestNetStatusDistinguishesDormantFromFailed(t *testing.T) {
 	if metricReason["npu_dev_xmit_ops_total"] == "" {
 		t.Fatal("unavailable metric must carry a reason")
 	}
-	// The ratio is derived from the retransmit counters, so it inherits their
-	// root cause rather than claiming an ordinary zero denominator.
-	if !strings.Contains(metricReason["npu_tcp_retrans_ratio"], "softirq_context") {
-		t.Fatalf("ratio reason=%q want the softirq explanation it inherits from its inputs",
+	// The ratio is derived from the retransmit counters, so it carries both the
+	// zero-denominator rule and the lower-bound caveat of its numerator.
+	if !strings.Contains(metricReason["npu_tcp_retrans_ratio"], "omitted_when_denominator_zero") {
+		t.Fatalf("ratio reason=%q want the denominator rule", metricReason["npu_tcp_retrans_ratio"])
+	}
+	if !strings.Contains(metricReason["npu_tcp_retrans_ratio"], "lower bound") {
+		t.Fatalf("ratio reason=%q must carry the lower-bound caveat",
 			metricReason["npu_tcp_retrans_ratio"])
 	}
 	for _, point := range points {
