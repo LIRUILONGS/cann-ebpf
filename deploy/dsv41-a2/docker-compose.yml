@@ -1,0 +1,84 @@
+# DeepSeek-V4.1-Flash · 单机 8×910B2 · 容器化部署
+#
+# 用法：
+#   cp .env.example .env && vi .env        # 改 MODEL_ROOT / IMAGE
+#   docker compose up -d
+#   docker compose logs -f vllm
+#
+# 依赖宿主机：驱动/固件（HDK）+ Docker ≥ 20.10 + Ascend Docker Runtime ≥ 26.3.0
+# 且 `docker info --format '{{.DefaultRuntime}}'` 输出 `ascend`（否则下面 runtime 会报错）。
+# CANN Toolkit / PyTorch / vLLM 都在镜像里，宿主机不需要另装。
+
+services:
+  vllm:
+    image: ${IMAGE:-quay.io/ascend/vllm-ascend:v0.30.0}
+    container_name: dsv41-a2
+    runtime: ascend
+    network_mode: host          # 走 host 网络：8000 端口直接对宿主机暴露，HCCL 也走宿主机网卡
+    ipc: host                   # 多 DP rank 共享主机 IPC（Engram dp_shared_memory 需要）
+    shm_size: "512g"            # 权重加载 + Engram offload 的共享内存
+    restart: unless-stopped
+    stop_grace_period: 3m
+
+    environment:
+      ASCEND_VISIBLE_DEVICES: "0-7"
+      MODEL_PATH: /weights/${MODEL_DIR:-DeepSeek-V4.1-Flash-1017-w4a8}
+
+      # 运行时
+      VLLM_USE_V2_MODEL_RUNNER: "1"
+      VLLM_ENGINE_READY_TIMEOUT_S: "36000"     # 首启加载 ~300GB 权重 + 建图，别用默认值
+      PYTORCH_NPU_ALLOC_CONF: "expandable_segments:True"
+      HCCL_BUFFSIZE: "1024"
+      HCCL_CONNECT_TIMEOUT: "1200"
+      HCCL_EXEC_TIMEOUT: "3600"
+      OMP_PROC_BIND: "false"
+      OMP_NUM_THREADS: "10"
+
+      # 并行与显存（改这里就能调，不用改 serve.sh）
+      PORT: "8000"
+      SERVED_NAME: dsv41
+      DP: "8"
+      TP: "1"
+      QUANT: ascend
+      MAX_MODEL_LEN: "32768"
+      MAX_NUM_BATCHED_TOKENS: "4096"
+      MAX_NUM_SEQS: "8"
+      GPU_MEM_UTIL: "0.90"
+
+      # 分阶段开关：先全 0 跑通，再逐个打开
+      SPEC: "0"                 # 1 = 开 DSpark 投机解码
+      SPEC_TOKENS: "5"
+      ASYNC_SCHED: "0"          # 1 = 开异步调度
+      EPLB: "0"                 # 1 = 开专家负载均衡
+      EPLB_WINDOW: "1000"
+      EPLB_STEP: "3000"
+      EPLB_REDUNDANT: "16"
+
+    volumes:
+      - ${MODEL_ROOT:?请在 .env 里设置 MODEL_ROOT}:/weights:ro
+      - ./serve.sh:/opt/dsv41/serve.sh:ro
+      - ./logs:/logs
+      - /usr/local/Ascend/driver/tools/hccn_tool:/usr/local/Ascend/driver/tools/hccn_tool:ro
+      - /etc/hccn.conf:/etc/hccn.conf:ro
+
+    command: ["bash", "/opt/dsv41/serve.sh"]
+
+    healthcheck:
+      # 镜像自带 python3；容器里通常没有 curl
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5).status==200 else 1)\""]
+      interval: 30s
+      timeout: 10s
+      retries: 60
+      start_period: 60m        # 首启 30–90 分钟，这期间不判失败
+
+    ulimits:
+      memlock: -1
+      nofile:
+        soft: 1048576
+        hard: 1048576
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "200m"
+        max-file: "5"
