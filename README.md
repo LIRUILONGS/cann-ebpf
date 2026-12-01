@@ -708,7 +708,16 @@ msprof 采样窗口对齐 token 吞吐：
 3. **清零比发射更贵**：`aclrtMemsetAsync` 累计 50.3 秒，是 launch（20.1 秒）的 2.5 倍。
 
 因此瓶颈定位为**实现层面的调用密度 + 同步等待**，而不是硬件能力。
-完整数据、复现步骤与运维事实见 [`docs/OP-LEVEL-VERIFICATION.md`](docs/OP-LEVEL-VERIFICATION.md)。
+
+**并已排除 KV host offload**：把 `--kv-offload-mib` 从 262144 降到 8192（缩小 32 倍），
+同样受控负载下 memcpy/token 只从 768.5 降到 735.2（−4.3%），吞吐 55.7→56.4 tok/s。
+数百次 memcpy 来自算子实现的数据准备，不是 offload 换页。
+
+完整数据、复现步骤、失败路径与运维事实见 [`docs/OP-LEVEL-VERIFICATION.md`](docs/OP-LEVEL-VERIFICATION.md)。
+
+> 运维注意：本轮重启期间上游网关 `litellm`（配置 `api_base: http://127.0.0.1:8000/v1`）
+> 记录到 `ConnectionRefused`，恢复后**未见新的入站请求**；服务本身健康（`/metrics` 200、原始配置已还原）。
+> 若业务需要恢复流量，需要确认上游是否需要重连。
 ### 定位过程中修掉的三个工具盲区
 
 这类结论起初是**看不见**的，因为采集侧有三层静默缺口：

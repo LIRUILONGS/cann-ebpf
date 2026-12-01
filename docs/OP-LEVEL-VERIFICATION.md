@@ -98,3 +98,28 @@ cp -a /workspace/run/start-orinfer.sh /workspace/run/start-orinfer.sh.orig-befor
 注意：`--export` / `--analyze` 生成的 CSV 在本环境没有产出，最终是从
 `mindstudio_profiler_output/msprof_*.json`（4.5 GB trace）流式解析得到本文数据。
 `--storage-limit` 不接受纯数字，需带单位，建议直接不传。
+
+---
+
+## 7. 追加实验：memcpy 是否来自 KV host offload（已排除）
+
+op 级数据显示每 token 数百次 memcpy，最自然的假设是 256 GB 的 `--kv-offload-mib 262144`
+在每一步搬运 KV。用同一套受控负载（3 并发、约 90 秒）和 eBPF `probe_stats` 计数做 A/B：
+
+| 配置 | tokens | tok/s | launch/token | **memcpy/token** | record/token |
+|---|---:|---:|---:|---:|---:|
+| `--kv-offload-mib 262144`（基线） | 5,720 | 55.7 | 154.9 | **768.5** | 116.4 |
+| `--kv-offload-mib 8192`（变体） | 5,773 | 56.4 | 152.3 | **735.2** | 115.8 |
+| 变化 | +0.9% | +1.3% | −1.7% | **−4.3%** | −0.5% |
+
+**结论：KV host offload 不是 memcpy 的来源。** 把 offload 缩小 32 倍后，每 token 的 memcpy
+只降 4.3%，吞吐基本不变。数百次 memcpy 更可能来自算子实现本身的数据准备（权重/激活/掩码搬运），
+而不是 offload 换页。
+
+一并排除的还有：扩 offload 不是优化方向；此前"offload 带宽 8.35 GB/60s 非瓶颈"的判断得到独立印证。
+
+### 一个操作教训
+
+变体实验的恢复脚本第一版**没有先停变体实例**就启动，端口被旧实例占用，健康检查打到了旧进程上，
+表现为"5 秒就绪"的假象。已修正为：先停实例 → 校验端口释放 → 从备份启动 → 校验脚本与备份一致。
+最终状态：`script == backup`、`--kv-offload-mib 262144`、`/metrics` 200。
