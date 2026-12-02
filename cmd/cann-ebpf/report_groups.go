@@ -45,9 +45,14 @@ func writeGroupSplit(dir string, data report.Data) int {
 
 	fmt.Fprintf(os.Stdout, "report split dir=%s\n", dir)
 	for _, g := range report.AllGroups {
-		switch g.ID {
-		case "ops", "baseline":
-			// Produced by their own commands; do not fabricate an empty page.
+		if g.ID == "baseline" {
+			// Produced by its own command; never fabricate an empty page.
+			continue
+		}
+		if g.ID == "ops" && data.OpsTrace == nil {
+			// No msprof trace in this run: skip the chapter instead of writing an
+			// empty one. `report --msprof-trace ...` is what fills it.
+			fmt.Printf("  %-10s %-14s %s\n", g.ID, g.Title, "skip（本次 run 无 msprof trace）")
 			continue
 		}
 		d := cloneForGroups(data, []string{g.ID})
