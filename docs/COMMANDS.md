@@ -8,33 +8,6 @@
 - 采集类命令写到 `--out` 指定的目录，目录里是 `spans.jsonl` / `metrics.jsonl` / `manifest.json` 等契约文件。
 - `report` 是只读的：它只读契约文件，不会重新挂探针。
 
-## 采集能力矩阵
-
-命令少是因为**观测项是参数，不是命令**：`attach` 顺带采指标，`sample` 只采指标。
-下表是全部观测项与对应开关（间隔下限来自代码，低于下限会被拒绝或降级）。
-
-| 观测项 | 采集方式 | `attach` | `sample` | 间隔下限 |
-|---|---|---|---|---|
-| host span（ACL/HCCL/rts* 调用） | uprobe | 默认开 | — | 事件驱动 |
-| 阻塞 off-CPU / futex | tracepoint | `--blocking` | — | 事件驱动 |
-| NPU 标量（利用率/频率/HBM/温度/功耗/ECC/电压/PCIe） | npu-smi / DCMI | `--metrics --metrics-npu-backend` | `--npu-smi --dcmi` | 5s |
-| DCMI 扩展标量（AIVector/AICPU/CtrlCPU/NPU、clock、HBM 带宽/温度） | dcmi_probe | `--metrics-dcmi-ext` | `--dcmi-ext` | 5s |
-| HCCS 被动计数 | `npu-smi -t hccs` | `--metrics-hccs` | `--hccs` | 10s（10s 仅供诊断） |
-| 驱动层（ioctl/HDC/门铃/DMA-IOVA） | kprobe + tracepoint | `--metrics-driver` | `--driver` | 事件驱动 |
-| 内存 / IOMMU（memcpy 尺寸、IOVA 路径、rcache） | eBPF | `--metrics-memory` | `--memory` | 事件驱动 |
-| 网络（tcp send/recv、重传、丢包、dev_queue_xmit） | eBPF | `--metrics-network` | `--network` | 事件驱动 |
-| 进程 CPU / RSS | procfs | `--metrics-proc` | `--pid` | 跟随 `--metrics-interval` |
-| 主机（CPU/load/mem/PSI/disk/net/thermal/freq） | procfs + sysfs | `--metrics-system` | `--system` | 跟随 `--metrics-interval` |
-| cgroup v2 | cgroupfs | `--metrics-cgroup` | `--cgroup` | 跟随基础间隔 |
-| Prometheus（Orinfer / vLLM 等） | HTTP 拉取 | `--prometheus --prometheus-include` | `--prometheus --include` | 跟随基础间隔 |
-| AI Core 利用率 | msprof system profiling | — | `--msprof --msprof-devices` | 30s |
-| 内核栈（火焰图） | perf_event | — | 用 `stacks` 命令 | 99Hz 建议 |
-| 算子级 trace（FLOPs/bytes/duration） | msprof trace | `report --msprof-trace` | 用 `ops` 命令 | 离线解析 |
-| 机器清单（CPU/内存/PCI/网卡/盘/NPU/HCCS 拓扑） | sysfs + DMI + npu-smi | — | 用 `baseline` 命令 | 一次性 |
-
-`attach` 侧的指标默认跟随 profile（`--metrics auto`）；要全部打开就显式给全部 `--metrics-*`。
-`sample` 至少给一个来源，否则不会产出任何东西。
-
 ## 总览
 
 按工作流分五组：查环境 → 采数据 → 出报告 → 深入分析 → 机器底座。
@@ -81,6 +54,33 @@
 |---|---|---|
 | [`baseline`](#baseline) | 扫机器静态清单，出 JSON/MD/HTML（含整机拓扑） | 换机、扩容、报障时先跑 |
 | [`version`](#version) | 打印版本 | 提 issue 时附上 |
+
+## 采集能力矩阵
+
+命令少是因为**观测项是参数，不是命令**：`attach` 顺带采指标，`sample` 只采指标。
+下表是全部观测项与对应开关（间隔下限来自代码，低于下限会被拒绝或降级）。
+
+| 观测项 | 采集方式 | `attach` | `sample` | 间隔下限 |
+|---|---|---|---|---|
+| host span（ACL/HCCL/rts* 调用） | uprobe | 默认开 | — | 事件驱动 |
+| 阻塞 off-CPU / futex | tracepoint | `--blocking` | — | 事件驱动 |
+| NPU 标量（利用率/频率/HBM/温度/功耗/ECC/电压/PCIe） | npu-smi / DCMI | `--metrics --metrics-npu-backend` | `--npu-smi --dcmi` | 5s |
+| DCMI 扩展标量（AIVector/AICPU/CtrlCPU/NPU、clock、HBM 带宽/温度） | dcmi_probe | `--metrics-dcmi-ext` | `--dcmi-ext` | 5s |
+| HCCS 被动计数 | `npu-smi -t hccs` | `--metrics-hccs` | `--hccs` | 10s（10s 仅供诊断） |
+| 驱动层（ioctl/HDC/门铃/DMA-IOVA） | kprobe + tracepoint | `--metrics-driver` | `--driver` | 事件驱动 |
+| 内存 / IOMMU（memcpy 尺寸、IOVA 路径、rcache） | eBPF | `--metrics-memory` | `--memory` | 事件驱动 |
+| 网络（tcp send/recv、重传、丢包、dev_queue_xmit） | eBPF | `--metrics-network` | `--network` | 事件驱动 |
+| 进程 CPU / RSS | procfs | `--metrics-proc` | `--pid` | 跟随 `--metrics-interval` |
+| 主机（CPU/load/mem/PSI/disk/net/thermal/freq） | procfs + sysfs | `--metrics-system` | `--system` | 跟随 `--metrics-interval` |
+| cgroup v2 | cgroupfs | `--metrics-cgroup` | `--cgroup` | 跟随基础间隔 |
+| Prometheus（Orinfer / vLLM 等） | HTTP 拉取 | `--prometheus --prometheus-include` | `--prometheus --include` | 跟随基础间隔 |
+| AI Core 利用率 | msprof system profiling | — | `--msprof --msprof-devices` | 30s |
+| 内核栈（火焰图） | perf_event | — | 用 `stacks` 命令 | 99Hz 建议 |
+| 算子级 trace（FLOPs/bytes/duration） | msprof trace | `report --msprof-trace` | 用 `ops` 命令 | 离线解析 |
+| 机器清单（CPU/内存/PCI/网卡/盘/NPU/HCCS 拓扑） | sysfs + DMI + npu-smi | — | 用 `baseline` 命令 | 一次性 |
+
+`attach` 侧的指标默认跟随 profile（`--metrics auto`）；要全部打开就显式给全部 `--metrics-*`。
+`sample` 至少给一个来源，否则不会产出任何东西。
 
 ## 一、检查与发现
 
