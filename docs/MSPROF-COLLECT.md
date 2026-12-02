@@ -149,7 +149,61 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/health
 | `orinfer` 起不来 | 上一轮进程没退干净，端口占用 | `pgrep -f 'orinfer serve'` 确认全部退出再起 |
 | 只有采样点没有逐算子 | 少了 `--aic-mode=task-based` | 三个参数都要给 |
 
-## 6. 已知数据点（本机实测）
+## 6. 实测结果（本机，含截图）
+
+### 6.1 解析结果
+
+用 11-29 验证留下的 31 MB 子集 trace 跑 `ops`，命令与结果：
+
+```bash
+cann-ebpf ops --dur-unit us --top 12 --html /tmp/ops-real.html \
+  /data/docker/.../mpprof2/PROF_.../mindstudio_profiler_output/msprof_20261129152416.json
+```
+
+```text
+ops: html written to /tmp/ops-real.html
+trace: 1 file(s), events: 129365, window: 0.214351s, skipped: 32312 metadata/counter records
+  .../msprof_20261129152416.json
+
+NAME                                                COUNT    SUM_DUR(ms)      PER_SEC   SHARE%
+Free                                                16139       2135.851     75292.30    29.32
+AscendCL@aclrtSynchronizeDeviceWithTimeout          16138       1558.999     75287.63    21.40
+Computing                                           16139       1273.360     75292.30    17.48
+aclnnMatmul_MatMulCommon_MatMulV2                   16135       1272.521     75273.64    17.47
+AscendCL@aclnnInplaceNormalGetWorkspaceSize             2        203.191         9.33     2.79
+AscendCL@aclnnMatmul                                16135        198.258     75273.64     2.72
+AscendCL@aclnnInplaceNormal                             2        193.352         9.33     2.65
+Node@launch                                         16139        128.069     75292.30     1.76
+AscendCL@aclnnMatmulGetWorkspaceSize                    1        109.128         4.67     1.50
+AscendCL@aclrtLaunchKernelWithHostArgs              16137        101.728     75282.97     1.40
+AscendCL@MatMulV2_Tiling                                2         88.742         9.33     1.22
+AscendCL@aclrtGetStreamAttribute                    16139          7.812     75292.30     0.11
+
+PID           TID     EVENTS     BUSY(ms)      GAP(ms)     SPAN(ms)    IDLE%
+29881799      233          5        0.265        3.455        3.573    92.87
+29881599    29230      64562      636.559        0.121      193.315     0.02
+29882343        0      16139     1273.360        0.000        3.891     0.00
+29882343        3      16139     2135.851        0.000      214.346     0.00
+```
+
+读法：
+
+- `events: 129365` 是**任务事件**数；`skipped: 32312` 是被跳过的元数据/计数器记录，
+  两者合计才是文件里的记录总数。
+- `Free` 与 `Computing` 是 msprof 自己插入的区间标记，不是算子，看占比时要排除它们再看算子。
+- `AscendCL@aclrtSynchronizeDeviceWithTimeout` 16,138 次、占 21.40%，与
+  [ISSUE-orinfer-call-density.md](ISSUE-orinfer-call-density.md) 里"同步等待主导"的结论一致。
+- `Node@launch` 16,139 次对应图模式下的节点下发，和 MatMul 次数同一量级。
+
+![ops 终端输出：129,365 个任务事件，Top 12 算子与线程占用](assets/msprof/ops-terminal.png)
+
+### 6.2 生成的 HTML 报告
+
+同一个 trace 加 `--html` 得到的单文件报告（内联 SVG，离线可看）：
+
+![ops HTML 报告：算子占比、累计耗时、线程 busy/gap](assets/msprof/ops-report.png)
+
+### 6.3 完整采集的已知数据点
 
 | 项 | 值 |
 |---|---|
@@ -160,9 +214,5 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/health
 | 墙钟 | 279 s |
 | 结论 | 见 [ISSUE-orinfer-call-density.md](ISSUE-orinfer-call-density.md) |
 
-另有一份 31 MB 的子集 trace（129,365 个任务事件），适合快速验证解析路径：
-
-```bash
-cann-ebpf ops --dur-unit us --top 8 --html /tmp/ops.html \
-  /data/docker/overlay2/d23e.../diff/tmp/mpprof2/.../msprof_20261129152416.json
-```
+> 6.1 的 31 MB trace 是这次 4.5 GB 采集的**子集**，所以绝对值小得多；两者形状一致（同步等待 +
+> MatMul 主导），不要拿子集的数字去对 180 秒窗口的结论。
