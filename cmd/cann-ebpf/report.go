@@ -39,6 +39,9 @@ func cmdReport(args []string) int {
 	maxSeries := fs.Int("max-series", 1024, "maximum number of metric series embedded in the report")
 	sweepPath := fs.String("sweep", "", "sweep.json manifest for the load-latency view (optional)")
 	opsPath := fs.String("ops", "", "ops.jsonl with per-op FLOPs/bytes evidence for Roofline (optional)")
+	msprofTrace := fs.String("msprof-trace", "", "msprof Chrome-trace JSON (mindstudio_profiler_output/msprof_*.json or its parent dir) to add op-level charts")
+	msprofTokens := fs.Int64("msprof-tokens", 0, "generated tokens covered by --msprof-trace; enables per-token columns")
+	msprofDurUnit := fs.String("msprof-dur-unit", "us", "unit of the trace dur field: ns, us or ms (msprof task durations are us)")
 	eventsPath := fs.String("events", "", "events.jsonl with deployment/change annotations (optional)")
 	offCPUPath := fs.String("offcpu", "", "offcpu.jsonl with exact off-CPU intervals (optional)")
 	otelPath := fs.String("otel", "", "otel.jsonl with cross-service trace spans (optional)")
@@ -122,6 +125,9 @@ func cmdReport(args []string) int {
 		DeviceContainerID:   *deviceContainerID,
 		SweepPath:           *sweepPath,
 		OpsPath:             *opsPath,
+		MSPROFTracePath:     *msprofTrace,
+		MSPROFTokens:        *msprofTokens,
+		MSPROFDurUnit:       *msprofDurUnit,
 		EventsPath:          *eventsPath,
 		OffCPUPath:          *offCPUPath,
 		OTelPath:            *otelPath,

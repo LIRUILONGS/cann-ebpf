@@ -33,6 +33,9 @@ type Options struct {
 	DeviceContainerID   string
 	SweepPath           string
 	OpsPath             string
+	MSPROFTracePath     string
+	MSPROFTokens        int64
+	MSPROFDurUnit       string
 	EventsPath          string
 	OffCPUPath          string
 	OTelPath            string
@@ -112,8 +115,10 @@ type Data struct {
 	// static chart catalog, because those series exist only when --memory or
 	// --network ran and their count depends on which probes attached.
 	MemNetCharts []MemNetChart `json:"memnet_charts,omitempty"`
-	Warnings     []string      `json:"warnings"`
-	Notes        []string      `json:"notes"`
+	// OpsTrace is the msprof op-level aggregate when --msprof-trace was given.
+	OpsTrace *OpsTrace `json:"ops_trace,omitempty"`
+	Warnings []string  `json:"warnings"`
+	Notes    []string  `json:"notes"`
 }
 
 type RunInfo struct {
@@ -430,6 +435,15 @@ func Build(in *diagnose.Input, opts Options) (Data, error) {
 	data.Warnings = appendOffCPUTruncationWarning(data.Warnings, data.ViewsV2, opts)
 	data.Verdicts = buildReportVerdicts(in, opts)
 	data.ProbeStats, data.ProbeStatsWindow = loadProbeStats(in.Path)
+	if trace, warnings, err := loadOpsTrace(opts.MSPROFTracePath, opts.MSPROFTokens, opts.MSPROFDurUnit); trace != nil {
+		data.OpsTrace = trace
+		data.Warnings = append(data.Warnings, warnings...)
+	} else if err != nil {
+		data.Warnings = append(data.Warnings, "ops trace: "+err.Error())
+	} else if len(warnings) > 0 {
+		// A broken trace must not take the whole report down: keep the warning.
+		data.Warnings = append(data.Warnings, warnings...)
+	}
 	data.MemcpyDirections = buildMemcpyDirections(spans)
 	return data, nil
 }
