@@ -517,6 +517,16 @@ footer { border-top: 1px solid var(--line); padding: 40px 0 54px; margin-top: 40
       <h2 class="sec-title">提交路径实测计数</h2>
       <p class="sec-desc">BPF 探针里直接计数，不受采样与丢包影响；用来判断“调用次数”这类事实，而不是耗时。</p>
     </div>
+    <div class="grid-charts">
+      <div class="chart-card span-12">
+        <header>
+          <span>调用速率（次/秒）</span>
+          <span class="hint">Top 12 · 来自 probe_stats 精确计数，不受采样影响</span>
+        </header>
+        <div class="chart" id="probeChart"></div>
+      </div>
+    </div>
+
     <div class="table-wrap"><table id="probeTable"></table></div>
   </div>
 </section>
@@ -2985,6 +2995,37 @@ const DATA = __DATA__;
     }).join("");
     table.innerHTML = head + "<tbody>" + body + "</tbody>";
     sec.style.display = "";
+
+    /* 调用速率图：横向条形，按速率取前 12 个函数。同步等待与 memset 这类
+       高频调用在全量采样下会把图压扁，所以只画速率排序后的头部。 */
+    var win = Math.max(1, Number(D.probe_stats_window_s || 1));
+    var chartRows = rows.map(function (r) {
+      var rate = r.rate != null ? Number(r.rate) : (Number(r.entries || 0) / win) || 0;
+      return { name: r.function || "?", rate: Number(rate) || 0, entries: Number(r.entries || 0), cat: r.category || "" };
+    }).filter(function (r) { return r.rate > 0; })
+      .sort(function (a, b) { return b.rate - a.rate; })
+      .slice(0, 12)
+      .reverse();
+    if (chartRows.length) {
+      var ac = panelAxisColors();
+      var o = (typeof base === "function") ? base() : {};
+      o.grid = { left: 8, right: 74, top: 8, bottom: 8, containLabel: true };
+      o.tooltip = o.tooltip || {};
+      o.tooltip.trigger = "axis";
+      o.tooltip.formatter = function (ps) {
+        var r = chartRows[ps[0].dataIndex];
+        return "<b>" + r.name + "</b><br/>速率 " + Math.round(r.rate).toLocaleString("en-US") +
+          " /s<br/>entries " + fmtInt(r.entries) + (r.cat ? "<br/>类别 " + r.cat : "");
+      };
+      o.xAxis = { type: "value", axisLabel: { color: ac.dim, fontSize: 9.5, formatter: function (v) { return v >= 1000 ? (v / 1000).toFixed(0) + "k" : v; } }, splitLine: { lineStyle: { color: ac.grid } } };
+      o.yAxis = { type: "category", data: chartRows.map(function (r) { return r.name; }), axisLabel: { color: ac.dim, fontSize: 10 }, axisLine: { lineStyle: { color: ac.axis } }, axisTick: { show: false } };
+      o.series = [{
+        type: "bar", data: chartRows.map(function (r) { return r.rate; }), barMaxWidth: 16,
+        itemStyle: { color: "#4cc9f0", borderRadius: [0, 3, 3, 0] },
+        label: { show: true, position: "right", color: "#cfe3f5", fontSize: 10, formatter: function (p) { return Math.round(p.value).toLocaleString("en-US") + " /s"; } }
+      }];
+      panelChart("probeChart", o);
+    }
   }
 
   function fmtBytes(n) {

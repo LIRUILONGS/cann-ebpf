@@ -66,9 +66,9 @@ func loadProbeStats(directory string) ([]ProbeStatRow, float64) {
 		out = append(out, stat)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Entries > out[j].Entries })
-	if len(out) > 12 {
-		out = out[:12]
-	}
+	// No truncation here: the table is the place where a low-volume probe has to
+	// stay visible (aclrtMemsetAsync at ~4k calls sorts far below the memcpy
+	// millions). The chart keeps its own Top-N window.
 	return out, window
 }
 
