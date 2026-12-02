@@ -39,7 +39,12 @@ func cmdReport(args []string) int {
 	maxSeries := fs.Int("max-series", 1024, "maximum number of metric series embedded in the report")
 	groupsFlag := fs.String("groups", "", "only export these categories, comma separated (see --list-groups)")
 	listGroupsFlag := fs.Bool("list-groups", false, "print the export categories and exit")
-	splitDir := fs.String("split", "", "write one HTML per category into this directory, plus index.html")
+	splitDir := fs.String("split", "", "write one file per category into this directory, plus index.html")
+	formatFlag := fs.String("format", "html", "report output formats: html, md or html,md")
+	imagesFlag := fs.Bool("images", false, "also render a PNG of each exported document (needs a browser; used by the Markdown export)")
+	browserFlag := fs.String("browser", "", "browser executable for --images (default: auto-detect Chrome/Chromium/Edge)")
+	groupsFormat := fs.String("groups-format", "md", "format of --list-groups output: md, json or csv")
+	groupsOut := fs.String("groups-out", "", "write the --list-groups output to this file instead of stdout")
 	sweepPath := fs.String("sweep", "", "sweep.json manifest for the load-latency view (optional)")
 	opsPath := fs.String("ops", "", "ops.jsonl with per-op FLOPs/bytes evidence for Roofline (optional)")
 	msprofTrace := fs.String("msprof-trace", "", "msprof Chrome-trace JSON (mindstudio_profiler_output/msprof_*.json or its parent dir) to add op-level charts")
@@ -60,7 +65,23 @@ func cmdReport(args []string) int {
 	}
 	// --list-groups documents the taxonomy and needs no input at all.
 	if *listGroupsFlag {
-		printReportGroups(os.Stdout)
+		list, err := report.RenderGroupsList(*groupsFormat)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "report: %v\n", err)
+			return 2
+		}
+		if strings.TrimSpace(*groupsOut) == "" {
+			os.Stdout.Write(list)
+			return 0
+		}
+		if strings.EqualFold(strings.TrimSpace(*groupsFormat), "csv") {
+			list = withCSVBOM(list)
+		}
+		if err := os.WriteFile(*groupsOut, list, 0o644); err != nil {
+			fmt.Fprintf(os.Stderr, "report: write %s: %v\n", *groupsOut, err)
+			return 4
+		}
+		fmt.Printf("report groups out=%s format=%s bytes=%d\n", *groupsOut, *groupsFormat, len(list))
 		return 0
 	}
 	if strings.TrimSpace(*input) == "" && strings.TrimSpace(*metricsPath) == "" && strings.TrimSpace(*stacksPath) == "" {
@@ -74,6 +95,11 @@ func cmdReport(args []string) int {
 	groups, groupsErr := report.ParseGroups(*groupsFlag)
 	if groupsErr != nil {
 		fmt.Fprintf(os.Stderr, "report: %v\n", groupsErr)
+		return 2
+	}
+	formats, formatErr := parseFormats(*formatFlag)
+	if formatErr != nil {
+		fmt.Fprintf(os.Stderr, "report: %v\n", formatErr)
 		return 2
 	}
 	if *minDuration < 0 || *slowThreshold < 0 || *topN <= 0 || *maxLanes <= 0 || *maxSpans < 0 || *bucketCount <= 0 || *maxSeries <= 0 {
@@ -170,17 +196,21 @@ func cmdReport(args []string) int {
 		}
 		data.Flamegraph = flamegraph
 	}
+	expOpts := exportOptions{formats: formats, images: *imagesFlag, browser: *browserFlag}
 	if strings.TrimSpace(*splitDir) != "" {
-		return writeGroupSplit(*splitDir, data)
+		return writeGroupSplit(*splitDir, data, expOpts)
 	}
 	report.FilterByGroups(&data, groups)
-	html, err := report.Render(data)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "report: %v\n", err)
-		return 3
+	outDir := filepath.Dir(*outPath)
+	stem := strings.TrimSuffix(filepath.Base(*outPath), filepath.Ext(*outPath))
+	if stem == "" {
+		stem = "report"
 	}
-	if err := os.WriteFile(*outPath, html, 0o644); err != nil {
-		fmt.Fprintf(os.Stderr, "report: write %s: %v\n", *outPath, err)
+	written, writeFailed := writeOneDocument(outDir, stem, data, expOpts)
+	if len(written) == 0 {
+		return 4
+	}
+	if writeFailed {
 		return 4
 	}
 	deviceIntervals := 0
@@ -199,13 +229,19 @@ func cmdReport(args []string) int {
 		}
 	}
 	groupNote := ""
+	spansShown := data.Summary.Spans
 	if len(groups) > 0 {
 		groupNote = " groups=" + strings.Join(groups, ",")
-		fmt.Printf("report out=%s%s spans=%d device_intervals=%d metrics_series=%d flamegraph=%s bytes=%d\n",
-			*outPath, groupNote, len(data.Spans), deviceIntervals, metricSeries, flamegraphState, len(html))
-		return 0
+		spansShown = len(data.Spans)
 	}
-	fmt.Printf("report out=%s spans=%d device_intervals=%d metrics_series=%d flamegraph=%s bytes=%d\n",
-		*outPath, data.Summary.Spans, deviceIntervals, metricSeries, flamegraphState, len(html))
+	var totalBytes int64
+	for _, f := range written {
+		if st, err := os.Stat(f); err == nil {
+			totalBytes += st.Size()
+		}
+	}
+	fmt.Printf("report out=%s%s formats=%s spans=%d device_intervals=%d metrics_series=%d flamegraph=%s bytes=%d\n",
+		*outPath, groupNote, strings.Join(formats, ","), spansShown,
+		deviceIntervals, metricSeries, flamegraphState, totalBytes)
 	return 0
 }

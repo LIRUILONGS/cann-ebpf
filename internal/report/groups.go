@@ -10,10 +10,10 @@ import (
 // which sections of the single-file report are shown and which heavy payloads
 // are embedded. They never change the raw evidence files.
 type Group struct {
-	ID       string
-	Title    string
-	Question string
-	Needs    string
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Question string `json:"question"`
+	Needs    string `json:"needs"`
 }
 
 // AllGroups is the canonical taxonomy. Keep it in sync with
