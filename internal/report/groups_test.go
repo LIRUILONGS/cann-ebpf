@@ -1,0 +1,112 @@
+package report
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestParseGroups(t *testing.T) {
+	if got, err := ParseGroups(""); err != nil || got != nil {
+		t.Fatalf("empty: got %v err %v", got, err)
+	}
+	got, err := ParseGroups(" Host , blocking,host ")
+	if err != nil {
+		t.Fatalf("valid list: %v", err)
+	}
+	if len(got) != 2 || got[0] != "host" || got[1] != "blocking" {
+		t.Fatalf("normalisation/dedupe wrong: %v", got)
+	}
+	if _, err := ParseGroups("host,nope"); err == nil {
+		t.Fatal("unknown group must be rejected")
+	}
+}
+
+func TestHiddenSections(t *testing.T) {
+	// blocking lives inside the host section, so selecting it must keep #host.
+	if hidden := hiddenSections([]string{"blocking"}); groupContains(hidden, "host") {
+		t.Fatalf("blocking must keep the host section visible: %v", hidden)
+	}
+	hidden := hiddenSections([]string{"device"})
+	for _, must := range []string{"host", "memnet", "flame", "driver", "runtime", "guide"} {
+		if !groupContains(hidden, must) {
+			t.Errorf("hidden for device should include %q, got %v", must, hidden)
+		}
+	}
+	if groupContains(hidden, "device") {
+		t.Error("device must stay visible")
+	}
+	if groupStyle(nil) != "" {
+		t.Error("no groups means no filter style")
+	}
+	if style := groupStyle([]string{"device"}); !strings.Contains(style, "section#host") ||
+		!strings.Contains(style, "display:none") {
+		t.Errorf("style does not hide host: %q", style)
+	}
+}
+
+func TestFilterByGroupsPrunesPayloads(t *testing.T) {
+	d := Data{
+		Spans:      []SpanPoint{{Function: "aclrtSync"}},
+		Flamegraph: &FlamegraphData{Status: FlamegraphStatus{Available: true}},
+		Device:     &DeviceData{Available: true},
+		OpsTrace:   &OpsTrace{},
+		Metrics: &MetricsData{
+			Available: true,
+			Series: []MetricSeries{
+				{ID: "a", Source: "dcmi"},
+				{ID: "b", Source: "driver-ebpf"},
+				{ID: "c", Source: "memnet-ebpf"},
+				{ID: "d", Source: "proc"},
+				{ID: "e", Source: "prometheus:orinfer"},
+			},
+			Stats: []MetricStat{{ID: "a", Source: "dcmi"}, {ID: "d", Source: "proc"}},
+		},
+	}
+
+	FilterByGroups(&d, []string{"device"})
+	if len(d.Spans) != 0 || d.Flamegraph != nil || d.OpsTrace != nil {
+		t.Error("device export must drop spans, flame graph and op trace")
+	}
+	if d.Device == nil {
+		t.Error("device export must keep the device payload")
+	}
+	if d.Metrics == nil || !d.Metrics.Available {
+		t.Fatal("metrics should stay available for device")
+	}
+	if len(d.Metrics.Series) != 1 || d.Metrics.Series[0].ID != "a" {
+		t.Errorf("series not filtered to dcmi: %+v", d.Metrics.Series)
+	}
+	if len(d.Metrics.Stats) != 1 || d.Metrics.Stats[0].ID != "a" {
+		t.Errorf("stats not filtered with series: %+v", d.Metrics.Stats)
+	}
+	if len(d.Groups) != 1 || d.Groups[0] != "device" {
+		t.Errorf("Groups not recorded: %v", d.Groups)
+	}
+
+	d2 := Data{Metrics: &MetricsData{Available: true, Series: []MetricSeries{
+		{ID: "a", Source: "dcmi"}, {ID: "d", Source: "proc"}, {ID: "e", Source: "prometheus:orinfer"},
+	}}}
+	FilterByGroups(&d2, []string{"runtime"})
+	ids := map[string]bool{}
+	for _, s := range d2.Metrics.Series {
+		ids[s.ID] = true
+	}
+	if ids["a"] || !ids["d"] || !ids["e"] {
+		t.Errorf("runtime filter wrong: %v", ids)
+	}
+
+	d3 := Data{Spans: []SpanPoint{{Function: "x"}}}
+	FilterByGroups(&d3, nil)
+	if len(d3.Spans) != 1 {
+		t.Error("empty group list must not prune anything")
+	}
+}
+
+func groupContains(list []string, want string) bool {
+	for _, v := range list {
+		if v == want {
+			return true
+		}
+	}
+	return false
+}

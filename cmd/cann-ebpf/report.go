@@ -37,6 +37,9 @@ func cmdReport(args []string) int {
 	// visible error beyond a warning line. Memory is not the constraint here:
 	// embedding all 604 added ~280 KB to a 1.5 MB report.
 	maxSeries := fs.Int("max-series", 1024, "maximum number of metric series embedded in the report")
+	groupsFlag := fs.String("groups", "", "only export these categories, comma separated (see --list-groups)")
+	listGroupsFlag := fs.Bool("list-groups", false, "print the export categories and exit")
+	splitDir := fs.String("split", "", "write one HTML per category into this directory, plus index.html")
 	sweepPath := fs.String("sweep", "", "sweep.json manifest for the load-latency view (optional)")
 	opsPath := fs.String("ops", "", "ops.jsonl with per-op FLOPs/bytes evidence for Roofline (optional)")
 	msprofTrace := fs.String("msprof-trace", "", "msprof Chrome-trace JSON (mindstudio_profiler_output/msprof_*.json or its parent dir) to add op-level charts")
@@ -55,12 +58,22 @@ func cmdReport(args []string) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
+	// --list-groups documents the taxonomy and needs no input at all.
+	if *listGroupsFlag {
+		printReportGroups(os.Stdout)
+		return 0
+	}
 	if strings.TrimSpace(*input) == "" && strings.TrimSpace(*metricsPath) == "" && strings.TrimSpace(*stacksPath) == "" {
 		fmt.Fprintln(os.Stderr, "report: --input, --metrics, and/or --stacks is required")
 		return 2
 	}
 	if strings.TrimSpace(*outPath) == "" {
 		fmt.Fprintln(os.Stderr, "report: --out must not be empty")
+		return 2
+	}
+	groups, groupsErr := report.ParseGroups(*groupsFlag)
+	if groupsErr != nil {
+		fmt.Fprintf(os.Stderr, "report: %v\n", groupsErr)
 		return 2
 	}
 	if *minDuration < 0 || *slowThreshold < 0 || *topN <= 0 || *maxLanes <= 0 || *maxSpans < 0 || *bucketCount <= 0 || *maxSeries <= 0 {
@@ -157,6 +170,10 @@ func cmdReport(args []string) int {
 		}
 		data.Flamegraph = flamegraph
 	}
+	if strings.TrimSpace(*splitDir) != "" {
+		return writeGroupSplit(*splitDir, data)
+	}
+	report.FilterByGroups(&data, groups)
 	html, err := report.Render(data)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "report: %v\n", err)
@@ -180,6 +197,13 @@ func cmdReport(args []string) int {
 		if data.Flamegraph.Status.Available {
 			flamegraphState = "available"
 		}
+	}
+	groupNote := ""
+	if len(groups) > 0 {
+		groupNote = " groups=" + strings.Join(groups, ",")
+		fmt.Printf("report out=%s%s spans=%d device_intervals=%d metrics_series=%d flamegraph=%s bytes=%d\n",
+			*outPath, groupNote, len(data.Spans), deviceIntervals, metricSeries, flamegraphState, len(html))
+		return 0
 	}
 	fmt.Printf("report out=%s spans=%d device_intervals=%d metrics_series=%d flamegraph=%s bytes=%d\n",
 		*outPath, data.Summary.Spans, deviceIntervals, metricSeries, flamegraphState, len(html))

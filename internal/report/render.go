@@ -32,5 +32,10 @@ func Render(data Data) ([]byte, error) {
 	out := strings.ReplaceAll(templateHTML, "__TITLE__", html.EscapeString(title))
 	out = strings.ReplaceAll(out, "__BODY_CLASS__", bodyClass)
 	out = strings.ReplaceAll(out, "__DATA__", payloadText)
+	// A category export is the same document with the other sections hidden, so
+	// a reader can still unhide a section without regenerating anything.
+	if style := groupStyle(data.Groups); style != "" {
+		out = strings.Replace(out, "</head>", style+"</head>", 1)
+	}
 	return []byte(out), nil
 }

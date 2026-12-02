@@ -119,6 +119,9 @@ type Data struct {
 	OpsTrace *OpsTrace `json:"ops_trace,omitempty"`
 	Warnings []string  `json:"warnings"`
 	Notes    []string  `json:"notes"`
+	// Groups lists the export categories this document was filtered to. Empty
+	// means "no filter, show everything".
+	Groups []string `json:"groups,omitempty"`
 }
 
 type RunInfo struct {
@@ -435,7 +438,8 @@ func Build(in *diagnose.Input, opts Options) (Data, error) {
 	data.Warnings = appendOffCPUTruncationWarning(data.Warnings, data.ViewsV2, opts)
 	data.Verdicts = buildReportVerdicts(in, opts)
 	data.ProbeStats, data.ProbeStatsWindow = loadProbeStats(in.Path)
-	if trace, warnings, err := loadOpsTrace(opts.MSPROFTracePath, opts.MSPROFTokens, opts.MSPROFDurUnit); trace != nil {
+	data.MemcpyDirections = buildMemcpyDirections(spans)
+	if trace, warnings, err := loadOpsTrace(opts.MSPROFTracePath, opts.MSPROFTokens, opts.MSPROFDurUnit); err == nil && trace != nil {
 		data.OpsTrace = trace
 		data.Warnings = append(data.Warnings, warnings...)
 	} else if err != nil {
@@ -444,7 +448,6 @@ func Build(in *diagnose.Input, opts Options) (Data, error) {
 		// A broken trace must not take the whole report down: keep the warning.
 		data.Warnings = append(data.Warnings, warnings...)
 	}
-	data.MemcpyDirections = buildMemcpyDirections(spans)
 	return data, nil
 }
 
