@@ -362,8 +362,13 @@ static __always_inline int on_exit(__u32 func_id)
 	 * so the nesting depth cannot leak and later spans cannot report a
 	 * cumulative value from earlier calls.
 	 */
-	if (cfg && cfg->enabled)
-		blocking_exit(key.tid, &offcpu_ns, &futex_ns, &measured);
+	/* Drain unconditionally. The enable flag decides whether a sample is
+	 * reported, not whether the thread's inflight depth is maintained: if a
+	 * function is switched off mid-run, skipping the drain leaves depth>0, the
+	 * next enter only increments it, and this thread's off-CPU attribution
+	 * stays wrong until it nests 64 deep or exits.
+	 */
+	blocking_exit(key.tid, &offcpu_ns, &futex_ns, &measured);
 
 	struct inflight_value *value = bpf_map_lookup_elem(&inflight, &key);
 
@@ -375,6 +380,14 @@ static __always_inline int on_exit(__u32 func_id)
 
 	__u64 now = bpf_ktime_get_ns();
 	__u64 start = value->start_ns;
+	/* Read every field we still need into locals BEFORE deleting. RCU keeps the
+	 * memory alive until this program returns, so the current code happens to
+	 * work, but relying on that is avoiding the point: after delete the pointer
+	 * is not something to dereference, and a future verifier or map change could
+	 * reject it.
+	 */
+	__u64 copy_size = value->size;
+	__u32 copy_kind = value->kind;
 	bpf_map_delete_elem(&inflight, &key);
 
 	if (stats)
@@ -418,8 +431,8 @@ static __always_inline int on_exit(__u32 func_id)
 	}
 	event->offcpu_ns = offcpu_ns;
 	event->futex_ns = futex_ns;
-	event->size = value->size;
-	event->kind = value->kind;
+	event->size = copy_size;
+	event->kind = copy_kind;
 	bpf_ringbuf_submit(event, 0);
 
 	if (stats)
