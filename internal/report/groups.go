@@ -22,6 +22,7 @@ var AllGroups = []Group{
 	{ID: "verdicts", Title: "判定与证据", Question: "结论是什么、依据哪些数值", Needs: "spans/metrics/probe_stats"},
 	{ID: "host", Title: "主机侧 CANN 调用", Question: "调 CANN 时哪一层慢、慢多少", Needs: "spans.jsonl"},
 	{ID: "blocking", Title: "阻塞与调度", Question: "线程在跑还是在等、等锁还是等别的", Needs: "spans + offcpu/futex"},
+	{ID: "submit", Title: "提交路径", Question: "一次请求调了多少次、数据往哪流、驱动放大多少", Needs: "probe_stats + span 参数 + 门铃计数"},
 	{ID: "stacks", Title: "内核栈", Question: "CPU 卡在内核哪条路径", Needs: "stacks.folded"},
 	{ID: "device", Title: "设备与链路", Question: "卡健康吗、8 卡链路通不通", Needs: "DCMI / npu-smi"},
 	{ID: "driver", Title: "驱动层", Question: "命令在驱动里排了多久", Needs: "driver-ebpf 指标"},
@@ -38,6 +39,7 @@ var groupSections = map[string][]string{
 	"verdicts": {"guide"},
 	"host":     {"host"},
 	"blocking": {"host"},
+	"submit":   {"s-probestats", "s-memcpy", "s-doorbell"},
 	"stacks":   {"flame"},
 	"device":   {"device"},
 	"driver":   {"driver"},
@@ -48,7 +50,7 @@ var groupSections = map[string][]string{
 
 // allSectionIDs is every section the template can render. Anything not selected
 // is hidden, so an unknown future section stays hidden until it is mapped.
-var allSectionIDs = []string{"guide", "host", "device", "runtime", "driver", "memnet", "flame", "s-ops"}
+var allSectionIDs = []string{"guide", "host", "s-probestats", "s-memcpy", "s-doorbell", "device", "runtime", "driver", "memnet", "flame", "s-ops"}
 
 // GroupIDs returns the ids in declaration order.
 func GroupIDs() []string {
@@ -159,6 +161,12 @@ func filterDataByGroups(d *Data, groups []string) {
 	}
 	if !sel["stacks"] {
 		d.Flamegraph = nil
+	}
+	if !sel["submit"] {
+		d.ProbeStats = nil
+		d.MemcpyDirections = nil
+		d.DriverDoorbells = nil
+		d.DriverDoorbellRatio = 0
 	}
 	if !sel["device"] {
 		d.Device = nil

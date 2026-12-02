@@ -7,12 +7,13 @@
 `metrics.jsonl` 里的 DCMI 属于「设备与链路」，proc 属于「进程与主机」），因为读者是按问题找图，
 不是按采集器找图。
 
-## 1. 九个类别
+## 1. 十个类别
 
 | ID | 名称 | 回答什么问题 | 采集方式 | 典型图 / 产物 |
 |---|---|---|---|---|
 | `host` | 主机侧 CANN 调用 | 应用调 CANN 时，哪一层慢、慢多少、什么形状 | uprobe（ACL/HCCL/rts*） | 时间轴、延迟散点、延迟热图、TopN、函数分位带、尾 cohort、CDF、调用计数 |
 | `blocking` | 阻塞与调度 | 线程是在跑还是在等；等锁还是等别的 | tracepoint（sched_switch / futex） | off-CPU 分布、futex 占比、线程泳道、阻塞判定 |
+| `submit` | 提交路径 | 一次请求调了多少次、数据往哪流、驱动放大多少 | probe_stats、span 参数、驱动计数 | 提交路径实测计数、memcpy 方向分布、驱动门铃与提交比值 |
 | `stacks` | 内核栈 | 采样时刻 CPU 卡在内核哪条路径 | perf_event | 火焰图、Top self、折叠栈表 |
 | `device` | 设备与链路 | 卡本身健康吗；8 卡之间链路通不通、流量偏不偏 | DCMI、npu-smi（`info` / `-t board` / `-t topo` / `-t hccs`） | DCMI 38 指标（利用/频率、HBM/温度/功耗、ECC/PCIe/健康）、HCCS 链路/流量/错误、卡状态表、HCCS 判定 |
 | `driver` | 驱动层 | 命令在内核驱动里排了多久；门铃/DMA 是否异常 | kprobe / tracepoint（ioctl、HDC、任务门铃、DMA/IOVA、SVM） | ioctl/HDC/任务门铃/DMA-IOVA/memmap 各图、采集器健康、按卡归属 |
@@ -39,7 +40,14 @@
 | `runtime` | 进程、主机与推理服务 | `runtime` |
 | `driver` | NPU 驱动层 | `driver` |
 | `memnet` | 内存与网络侧观测 | `memnet` |
+| `s-probestats` | 提交路径实测计数 | `submit` |
+| `s-memcpy` | memcpy 方向分布 | `submit` |
+| `s-doorbell` | 驱动门铃与提交比值 | `submit` |
 | `flame` | 内核栈火焰图 | `stacks` |
+
+为什么「提交路径」单独成类：这三块原本散在报告顶部，既不是判定也不是某一层的细节。
+它们其实是同一条链的三段——**调用次数 → 数据流向 → 驱动放大**；归到 `host` 会漏掉驱动层，
+归到 `driver` 会漏掉 host 计数，归到 `memnet` 只覆盖中间一段。
 
 ## 3. 指标来源 → 类别
 

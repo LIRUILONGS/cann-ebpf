@@ -55,6 +55,10 @@ func RenderMarkdownWithAsset(d Data, asset AssetRef) ([]byte, error) {
 		writeMDHost(&b, d)
 		writeMDBlocking(&b, d)
 	}
+	if mdkSectionVisible(d.Groups, "s-probestats") || mdkSectionVisible(d.Groups, "s-memcpy") ||
+		mdkSectionVisible(d.Groups, "s-doorbell") {
+		writeMDSubmit(&b, d)
+	}
 	if mdkSectionVisible(d.Groups, "flame") {
 		writeMDStacks(&b, d)
 	}
@@ -402,6 +406,102 @@ func writeMDStacks(b *strings.Builder, d Data) {
 				"`"+Bar(row.Pct/100.0, 16)+"`")
 		}
 		b.WriteString("\n")
+	}
+}
+
+// --- 提交路径 -------------------------------------------------------------------
+
+// writeMDSubmit renders the three panels that describe the submission path: the
+// exact call counts measured inside the probe, where the copied bytes go, and how
+// many doorbells the driver raises per submission. They are one chain and belong
+// in one chapter.
+func writeMDSubmit(b *strings.Builder, d Data) {
+	if len(d.ProbeStats) == 0 && len(d.MemcpyDirections) == 0 && len(d.DriverDoorbells) == 0 {
+		return
+	}
+	b.WriteString("## 提交路径\n\n")
+
+	if len(d.ProbeStats) > 0 {
+		b.WriteString("### 实测调用计数\n\n")
+		b.WriteString("BPF 探针内直接计数，不受采样与丢包影响；这里的次数是事实，不是估计。\n\n")
+		rows := append([]ProbeStatRow(nil), d.ProbeStats...)
+		sort.Slice(rows, func(i, j int) bool {
+			if rows[i].Entries == rows[j].Entries {
+				return rows[i].Function < rows[j].Function
+			}
+			return rows[i].Entries > rows[j].Entries
+		})
+		if len(rows) > 15 {
+			rows = rows[:15]
+		}
+		maxEntries := barScale(func() []float64 {
+			out := make([]float64, len(rows))
+			for i, r := range rows {
+				out[i] = float64(r.Entries)
+			}
+			return out
+		}())
+		b.WriteString("| 函数 | 类别 | 调用次数 | 速率/s | 已过滤 | 占比 |\n")
+		b.WriteString("|---|---|---:|---:|---:|---|\n")
+		for _, r := range rows {
+			share := 0.0
+			if maxEntries > 0 {
+				share = float64(r.Entries) / maxEntries
+			}
+			rate := mdkNA
+			if r.Rate > 0 {
+				rate = mdkNumber(r.Rate)
+			}
+			fmt.Fprintf(b, "| %s | %s | %s | %s | %s | %s |\n",
+				mdkCell(r.Function), mdkCell(r.Category), mdkUint(r.Entries), rate,
+				mdkUint(r.Filtered), "`"+Bar(share, 14)+"`")
+		}
+		b.WriteString("\n")
+	}
+
+	if len(d.MemcpyDirections) > 0 {
+		b.WriteString("### memcpy 方向分布\n\n")
+		b.WriteString("按 `memcpy_kind` 汇总：0=H2H、1=H2D、2=D2H、3=D2D。缺 `size_bytes` 的调用只计次数与耗时，\n")
+		b.WriteString("不把未知大小当成 0 字节。\n\n")
+		b.WriteString("| 方向 | 次数 | 字节 | 耗时（ms） | 字节分布 |\n")
+		b.WriteString("|---|---:|---:|---:|---|\n")
+		maxBytes := 0.0
+		for _, r := range d.MemcpyDirections {
+			if v := float64(r.Bytes); v > maxBytes {
+				maxBytes = v
+			}
+		}
+		for _, r := range d.MemcpyDirections {
+			share := 0.0
+			if maxBytes > 0 {
+				share = float64(r.Bytes) / maxBytes
+			}
+			fmt.Fprintf(b, "| %s | %s | %s | %s | %s |\n",
+				mdkCell(r.Direction), mdkInt(r.Count), mdkInt64(r.Bytes),
+				mdkNumber(r.DurationMS), "`"+Bar(share, 14)+"`")
+		}
+		b.WriteString("\n")
+	} else {
+		b.WriteString("### memcpy 方向分布\n\n")
+		b.WriteString("本节为空：span 里没有 `memcpy_kind` / `size_bytes`。当前采集不产出这两个字段，\n")
+		b.WriteString("因此无法判断搬运方向；不要把「没有方向数据」读成「没有 memcpy」。\n\n")
+	}
+
+	if len(d.DriverDoorbells) > 0 {
+		b.WriteString("### 驱动门铃与提交比值\n\n")
+		if d.DriverDoorbellRatio > 0 {
+			fmt.Fprintf(b, "门铃 / 提交 速率比：**%s**（doorbell ÷ submit）。\n\n", mdkNumber(d.DriverDoorbellRatio))
+		} else {
+			b.WriteString("比值不可用（doorbell 或 submit 速率为 0）。\n\n")
+		}
+		b.WriteString("| 指标 | handler | 计数 | 速率/s |\n")
+		b.WriteString("|---|---|---:|---:|\n")
+		for _, r := range d.DriverDoorbells {
+			fmt.Fprintf(b, "| %s | %s | %s | %s |\n",
+				mdkCell(r.Metric), mdkCell(r.Handler), mdkInt64(r.Count), mdkNumber(r.Rate))
+		}
+		b.WriteString("\n读法：比值 ≈ 1 表示一次提交一次门铃；< 1 表示一次门铃覆盖多次提交（批处理）；\n")
+		b.WriteString("> 1 表示一次提交触发多次门铃。\n\n")
 	}
 }
 

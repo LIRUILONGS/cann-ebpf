@@ -431,7 +431,7 @@ cann-ebpf report --input runs/<run> --stacks runs/<run>/stacks --out report.html
 
 ### 按类别导出
 
-图多了之后不必每次打开整份报告。报告的分区归成 9 个类别，可以只导其中几类，或者一类一个文件：
+图多了之后不必每次打开整份报告。报告的分区归成 10 个类别，可以只导其中几类，或者一类一个文件：
 
 ```bash
 # 1) 看观测项列表（也可以导成文件：--groups-out groups.md，格式 md|json|csv）
@@ -477,6 +477,7 @@ cann-ebpf report --input runs/<run> --groups device \
 | `verdicts` | 结论是什么、依据哪些数值 | diagnose 判定 + 探针计数 |
 | `host` | 调 CANN 时哪一层慢、慢多少 | uprobe（ACL/HCCL/rts*） |
 | `blocking` | 线程在跑还是在等、等锁还是等别的 | sched_switch / futex |
+| `submit` | 一次请求调了多少次、数据往哪流、驱动放大多少 | probe_stats + span 参数 + 门铃计数 |
 | `stacks` | CPU 卡在内核哪条路径 | perf_event |
 | `device` | 卡健康吗、8 卡链路通不通 | DCMI / npu-smi |
 | `driver` | 命令在驱动里排了多久 | driver-ebpf |

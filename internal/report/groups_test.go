@@ -110,3 +110,30 @@ func groupContains(list []string, want string) bool {
 	}
 	return false
 }
+
+func TestSubmitCategoryControlsItsThreePanels(t *testing.T) {
+	hidden := hiddenSections([]string{"submit"})
+	for _, keep := range []string{"s-probestats", "s-memcpy", "s-doorbell"} {
+		if groupContains(hidden, keep) {
+			t.Errorf("%q must stay visible for the submit category: %v", keep, hidden)
+		}
+	}
+	for _, gone := range []string{"host", "device", "flame", "memnet"} {
+		if !groupContains(hidden, gone) {
+			t.Errorf("%q should be hidden for the submit category", gone)
+		}
+	}
+
+	// The three payloads are pruned together, so --groups device does not carry
+	// probe counters or doorbell rows around.
+	d := Data{
+		ProbeStats:          []ProbeStatRow{{Function: "aclrtMemcpyAsync", Entries: 10}},
+		MemcpyDirections:    []MemcpyDirectionRow{{Direction: "H2D", Count: 1}},
+		DriverDoorbells:     []DriverDoorbellRow{{Metric: "doorbell"}},
+		DriverDoorbellRatio: 2.8,
+	}
+	FilterByGroups(&d, []string{"device"})
+	if d.ProbeStats != nil || d.MemcpyDirections != nil || d.DriverDoorbells != nil || d.DriverDoorbellRatio != 0 {
+		t.Errorf("submit payloads not pruned: %+v", d)
+	}
+}
