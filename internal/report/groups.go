@@ -43,11 +43,12 @@ var groupSections = map[string][]string{
 	"driver":   {"driver"},
 	"memnet":   {"memnet"},
 	"runtime":  {"runtime"},
+	"ops":      {"s-ops"},
 }
 
 // allSectionIDs is every section the template can render. Anything not selected
 // is hidden, so an unknown future section stays hidden until it is mapped.
-var allSectionIDs = []string{"guide", "host", "device", "runtime", "driver", "memnet", "flame"}
+var allSectionIDs = []string{"guide", "host", "device", "runtime", "driver", "memnet", "flame", "s-ops"}
 
 // GroupIDs returns the ids in declaration order.
 func GroupIDs() []string {
@@ -161,6 +162,9 @@ func filterDataByGroups(d *Data, groups []string) {
 	}
 	if !sel["device"] {
 		d.Device = nil
+	}
+	if !sel["ops"] {
+		d.OpsTrace = nil
 	}
 	if d.Metrics != nil && d.Metrics.Available {
 		keep := func(source string) bool {
