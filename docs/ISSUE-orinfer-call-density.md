@@ -90,7 +90,15 @@ Device-side pipe utilization in the same window (Measured):
 - **Measured**: per-token call density is very high — ~290 memcpy, ~84 launches, ~154 context queries,
   ~8.4 memsets — and the largest single contributor to thread time is `Runtime@EventSynchronize`
   (767 s, 2.75× the 279 s wall clock). This co-occurs with all device pipes ≤ 0.63.
-- **Inferred**: the fine-grained `EventSynchronize` waits are consistent with host threads blocking at
+- **Measured (workload dependence)**: the sync symbol that actually blocks depends on the runtime path the
+  workload takes. Under the 3-concurrency profiling run above, time went to
+  `Runtime@EventSynchronize`. On the same service under live traffic, an independent 80 s capture saw
+  **0 calls** to `rtEventSynchronize`, `rtStreamSynchronize`, `rtsEventSynchronize` and
+  `rtsStreamSynchronize`, while `aclrtSynchronizeStreamWithTimeout` ran **9,671 times (≈121/s)** and
+  `aclrtMemsetAsync` 5,353 times. So the mechanism (host threads blocked in a synchronisation call) holds
+  in both cases, but the specific entry point is not constant — probing or attributing a single spelling
+  would miss it.
+- **Inferred**: the fine-grained waits are consistent with host threads blocking at
   per-stream / per-event granularity, so the device spends much of its time between kernels waiting on
   synchronization rather than on data or arithmetic. (Consistent with the measured pipe ratios; not yet
   isolated to a specific wait object.)

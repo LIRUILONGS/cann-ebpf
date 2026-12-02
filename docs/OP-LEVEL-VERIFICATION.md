@@ -123,3 +123,34 @@ op 级数据显示每 token 数百次 memcpy，最自然的假设是 256 GB 的 
 变体实验的恢复脚本第一版**没有先停变体实例**就启动，端口被旧实例占用，健康检查打到了旧进程上，
 表现为"5 秒就绪"的假象。已修正为：先停实例 → 校验端口释放 → 从备份启动 → 校验脚本与备份一致。
 最终状态：`script == backup`、`--kv-offload-mib 262144`、`/metrics` 200。
+
+---
+
+## 8. 修正：等待发生在哪个符号，取决于负载
+
+前面第 2/3 节的 767 秒来自 `Runtime@EventSynchronize`——那是**3 并发合成负载 + msprof 接管**下的形态。
+同一服务在真实流量下再采一次（80 秒，只读 attach），看到的完全不同：
+
+| 符号 | 3 并发合成负载 | 真实流量（80s） |
+|---|---:|---:|
+| `Runtime@EventSynchronize` | 767 s（累计） | — |
+| `rtEventSynchronize` | 出现 | **0** |
+| `rtStreamSynchronize` | — | **0** |
+| `rtsEventSynchronize` | — | **0** |
+| `rtsStreamSynchronize` | — | **0** |
+| `aclrtSynchronizeStreamWithTimeout` | — | **9,671 次（≈121/s）** |
+| `aclrtMemsetAsync` | 108,928 次 | **5,353 次** |
+
+（`rt*`/`rts*` 的 0 由 bpftrace 独立复核，不是探针没挂上。）
+
+**结论怎么修正**：
+
+- **仍然成立**：主机线程主要阻塞在同步调用里、设备因此空转——两个负载下都是这个机制。
+- **需要修正**：把 `EventSynchronize` 当成生产常态是错的。真实流量走的是
+  `aclrtSynchronizeStreamWithTimeout`；合成负载走的是事件等待。
+- **对工具的含义**：只挂一个符号名会漏。`sync_wait` 组现在覆盖
+  `rtEventSynchronize`、`rtStreamSynchronize`、`rtsEventSynchronize`、`rtsStreamSynchronize`，
+  加上原有的 `aclrtSynchronizeStreamWithTimeout`，整个家族都能看到。
+
+同样地，第 4 节的建议 #2（"查 EventSynchronize 的等待对象"）应改成"查同步等待的实现路径"，
+因为生产上真正的热点是流同步，不是事件同步。
