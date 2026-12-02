@@ -55,13 +55,33 @@
 | `system` | `runtime` |
 | `prometheus:*` | `runtime` |
 
-## 4. 导出形态（三种）
+## 4. 导出形态
+
+### 4.1 看/导列表
+
+| 方式 | 命令 | 产物 |
+|---|---|---|
+| 终端查看 | `report --list-groups` | 终端表格 |
+| 导出 Markdown | `report --list-groups --groups-format md --groups-out groups.md` | 带「导出方式」列的表格 |
+| 导出 JSON | `... --groups-format json` | `{groups:[...], export:[{id,in_report,command}]}` |
+| 导出 CSV | `... --groups-format csv` | `id,title,question,needs,in_report,command`，带 UTF-8 BOM 便于 Excel |
+
+### 4.2 导出报告
 
 | 方式 | 命令 | 产物 | 适用 |
 |---|---|---|---|
-| A. 单文件过滤 | `report --groups host,device` | 一个 HTML，只显示选中类别 | 只想看某几类，仍要单文件 |
-| B. 按类拆分 | `report --split reports/` | `reports/index.html` + `reports/host.html`、`device.html`… | 图太多，分册给人看 |
-| C. 只导结论 | `report --groups verdicts` | 一页判定与证据 | 发工单 / 周报 |
+| A. 单组 | `report --groups device` | 一个 HTML/MD，只显示该类 | 只看一类 |
+| B. 多组 | `report --groups host,device` | 一个文件，显示所选几类 | 相关类别一起看 |
+| C. 批量 | `report --split reports/` | `index.html` + 每类一份 | 图太多，分册给人看 |
+| D. 全量 | 不带 `--groups`/`--split` | 完整报告 | 归档、全量排查 |
+
+### 4.3 输出格式与图片
+
+- `--format html`（默认）/ `md` / `html,md`。Markdown 是纯文本 + 表格，便于贴工单。
+- `--images` 用 headless 浏览器把每份导出文档渲染成**一张整页 PNG**（`assets/<id>.png`），
+  Markdown 通过 `![...](assets/<id>.png)` 引用；这解决了「Markdown 里没有图」的问题。
+- 浏览器缺失或渲染失败**不阻断导出**：HTML/MD 照常产出，Markdown 末尾写
+  `> 图表导出不可用：<原因>`。`--browser <path>` 可指定。
 
 已独立成型的产物不需要塞进 report：
 

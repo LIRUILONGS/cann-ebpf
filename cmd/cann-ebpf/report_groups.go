@@ -188,7 +188,11 @@ func writeGroupSplit(dir string, data report.Data, opts exportOptions) int {
 		}
 		var names []string
 		for _, f := range files {
-			names = append(names, filepath.ToSlash(strings.TrimPrefix(f, dir+string(os.PathSeparator))))
+			rel, relErr := filepath.Rel(dir, f)
+			if relErr != nil {
+				rel = f
+			}
+			names = append(names, filepath.ToSlash(rel))
 		}
 		done = append(done, splitEntry{id: g.ID, title: g.Title, files: names})
 		fmt.Printf("  %-10s %-14s %s\n", g.ID, g.Title, strings.Join(names, ", "))

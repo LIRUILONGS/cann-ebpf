@@ -187,6 +187,12 @@ func RenderChartImages(htmlDoc []byte, outDir string, opts ImageOptions) (ImageR
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return ImageResult{Available: false, Reason: "无法创建图片输出目录：" + err.Error()}, fmt.Errorf("create image output directory: %w", err)
 	}
+	// Chrome resolves --screenshot and --user-data-dir against its own working
+	// directory; a relative path makes it abort with STATUS_BREAKPOINT
+	// (0x80000003) before it writes anything. Always hand it absolute paths.
+	if abs, absErr := filepath.Abs(outDir); absErr == nil {
+		outDir = abs
+	}
 
 	// The document is written inside outDir because the browser loads it from
 	// the filesystem; the deferred remove guarantees a failed render leaves no
@@ -211,7 +217,17 @@ func RenderChartImages(htmlDoc []byte, outDir string, opts ImageOptions) (ImageR
 	// the user already has open: with the default profile Chrome can hand the
 	// command to the running instance and exit without writing a screenshot.
 	// It lives in the system temp dir, never among the caller's report files.
+	// headless=new REFUSES to run without a user data dir ("Missing headless user
+	// data directory"), so this directory is mandatory, not an optimisation.
+	// Prefer the system temp dir, but fall back to the export directory because a
+	// sandboxed or read-only TEMP would otherwise disable image export entirely.
 	profileDir, profileErr := os.MkdirTemp("", "cann-ebpf-chrome-*")
+	if profileErr != nil {
+		fallback := filepath.Join(outDir, ".browser-profile")
+		if err := os.MkdirAll(fallback, 0o755); err == nil {
+			profileDir, profileErr = fallback, nil
+		}
+	}
 	if profileErr == nil {
 		defer os.RemoveAll(profileDir)
 	}
@@ -226,25 +242,98 @@ func RenderChartImages(htmlDoc []byte, outDir string, opts ImageOptions) (ImageR
 		"--hide-scrollbars",
 		"--no-first-run",
 		"--no-default-browser-check",
+		// Crashpad writes settings.dat under the *real* per-user profile on
+		// Windows even when --user-data-dir is set, and fails with access denied
+		// when a normal browser already holds it. Disabling the crash reporter
+		// plus the throwaway profile below keeps the run independent.
+		"--disable-breakpad",
 		"--force-device-scale-factor=" + strconv.FormatFloat(opts.Scale, 'f', -1, 64),
 		"--window-size=" + strconv.Itoa(opts.Width) + "," + strconv.Itoa(opts.Height),
 		"--virtual-time-budget=15000",
 		"--screenshot=" + outPath,
 	}
+
+	// headless=new requires --user-data-dir; crash dumps go next to the profile so
+	// nothing is written into the user's real Chrome profile.
+	//
+	// Crashpad still resolves its settings file from LOCALAPPDATA regardless of
+	// --user-data-dir, and fails with access denied while a normal browser holds
+	// it. Redirecting only the Windows per-user directories (not HOME/USERPROFILE,
+	// which made Chrome abort with 0x80000003) keeps the run isolated.
+	var childEnv []string
+	logDir := outDir
 	if profileErr == nil {
-		args = append(args, "--user-data-dir="+profileDir)
+		localAppData := filepath.Join(profileDir, "LocalAppData")
+		appData := filepath.Join(profileDir, "AppData")
+		tmpDir := filepath.Join(profileDir, "tmp")
+		for _, sub := range []string{"crash", localAppData, appData, tmpDir} {
+			_ = os.MkdirAll(sub, 0o755)
+		}
+		args = append(args,
+			"--user-data-dir="+profileDir,
+			"--crash-dumps-dir="+filepath.Join(profileDir, "crash"),
+		)
+		logDir = filepath.Join(outDir, "logs")
+		_ = os.MkdirAll(logDir, 0o755)
+		childEnv = imageChildEnv(os.Environ(), map[string]string{
+			"LOCALAPPDATA": localAppData,
+			"APPDATA":      appData,
+			"TEMP":         tmpDir,
+			"TMP":          tmpDir,
+		})
 	}
 	args = append(args, fileURL(tmpHTML))
 
 	cmd := exec.CommandContext(ctx, browser, args...)
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
+	if childEnv != nil {
+		cmd.Env = childEnv
+	}
+	// Capture the browser output through FILES, not pipes. In sandboxed
+	// environments pipe creation can be denied, and Chrome reacts to that by
+	// aborting (STATUS_BREAKPOINT) instead of printing an error.
+	stdoutPath := filepath.Join(logDir, "browser-stdout.log")
+	stderrPath := filepath.Join(logDir, "browser-stderr.log")
+	stdoutFile, ferr := os.Create(stdoutPath)
+	stderrFile, ferr2 := os.Create(stderrPath)
+	if ferr == nil && ferr2 == nil {
+		cmd.Stdout = stdoutFile
+		cmd.Stderr = stderrFile
+	}
 	runErr := cmd.Run()
+	if stdoutFile != nil {
+		_ = stdoutFile.Close()
+	}
+	if stderrFile != nil {
+		_ = stderrFile.Close()
+	}
+	var stdout, stderr bytes.Buffer
+	if b, err := os.ReadFile(stdoutPath); err == nil {
+		stdout.Write(b)
+	}
+	if b, err := os.ReadFile(stderrPath); err == nil {
+		stderr.Write(b)
+	}
 
 	info, statErr := os.Stat(outPath)
 	missing := statErr != nil
 	empty := !missing && info.Size() == 0
+
+	// A written, non-empty screenshot is success even when the browser exits
+	// non-zero: Chrome returns an error status for benign problems (a crashpad
+	// or update-check failure is common on Windows) after the capture finished.
+	// Discarding that image was hiding working screenshots.
+	if !missing && !empty {
+		return ImageResult{
+			Available: true,
+			Browser:   browser,
+			Images: []ChartImage{{
+				Name:  filepath.Base(outPath),
+				Path:  outPath,
+				Bytes: int(info.Size()),
+			}},
+		}, nil
+	}
+
 	if runErr != nil || missing || empty {
 		if !missing {
 			// Do not leave a truncated or zero-byte image where the Markdown
@@ -432,4 +521,29 @@ func isAbsolutePath(p string) bool {
 		return ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z')
 	}
 	return false
+}
+
+// imageChildEnv returns os.Environ with the given keys replaced (not appended),
+// so the child sees exactly one value per variable. Duplicate entries in a
+// Windows environment block have unspecified precedence.
+func imageChildEnv(base []string, override map[string]string) []string {
+	lower := make(map[string]string, len(override))
+	for k, v := range override {
+		lower[strings.ToLower(k)] = v
+	}
+	out := make([]string, 0, len(base)+len(override))
+	for _, kv := range base {
+		i := strings.IndexByte(kv, '=')
+		if i <= 0 {
+			continue
+		}
+		if _, hit := lower[strings.ToLower(kv[:i])]; hit {
+			continue
+		}
+		out = append(out, kv)
+	}
+	for k, v := range override {
+		out = append(out, k+"="+v)
+	}
+	return out
 }

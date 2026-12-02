@@ -356,17 +356,40 @@ cann-ebpf report --input runs/<run> --stacks runs/<run>/stacks --out report.html
 图多了之后不必每次打开整份报告。报告的分区归成 9 个类别，可以只导其中几类，或者一类一个文件：
 
 ```bash
-# 看有哪些类别
+# 1) 看观测项列表（也可以导成文件：--groups-out groups.md，格式 md|json|csv）
 cann-ebpf report --list-groups
+cann-ebpf report --list-groups --groups-format csv --groups-out groups.csv
 
-# 只导「设备与链路」+「驱动层」到一个文件
+# 2) 单组导出：只导「设备与链路」
+cann-ebpf report --input runs/<run> --metrics runs/<run>/metrics.jsonl \
+  --groups device --out device.html
+
+# 3) 多组导出：设备 + 驱动
 cann-ebpf report --input runs/<run> --metrics runs/<run>/metrics.jsonl \
   --groups device,driver --out device-driver.html
 
-# 一类一个文件，外加一个 index.html
+# 4) 批量导出：一类一个文件 + index.html
 cann-ebpf report --input runs/<run> --metrics runs/<run>/metrics.jsonl \
   --stacks runs/<run>/stacks --split runs/<run>/chapters
+
+# 5) 全量导出（不带 --groups / --split 时的默认行为）
+cann-ebpf report --input runs/<run> --out report.html
 ```
+
+**输出格式**：`--format html`（默认）、`--format md`、`--format html,md`。Markdown 版是纯文本 + 表格，
+可以直接贴进工单或 PR。
+
+**图怎么办**：Markdown 本身放不下 canvas 图表。加 `--images` 会用 headless Chrome/Chromium/Edge
+把每个导出文档渲染成一张整页 PNG，放在 `assets/` 下并由 Markdown 引用：
+
+```bash
+cann-ebpf report --input runs/<run> --groups device \
+  --format html,md --images --out device.html
+# 产物：device.html  device.md  assets/device.png（Markdown 里是 ![..](assets/device.png)）
+```
+
+找不到浏览器时**不会失败**：HTML/MD 照常生成，Markdown 末尾写明
+`> 图表导出不可用：<原因>`，HTML 里的交互图不受影响。`--browser <path>` 可指定浏览器。
 
 | 类别 | 回答什么问题 | 数据来源 |
 |---|---|---|

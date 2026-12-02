@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"cann-ebpf/internal/ops"
 )
 
 // Markdown rendering contract for category exports.
@@ -74,7 +76,7 @@ func RenderMarkdownWithAsset(d Data, asset AssetRef) ([]byte, error) {
 	writeMDUnavailable(&b, d)
 	writeMDHowToRead(&b, d)
 	if !asset.OK && strings.TrimSpace(asset.Reason) != "" {
-		fmt.Fprintf(&b, "\n> 图表导出不可用：%s\n", mdkOneLine(asset.Reason))
+		fmt.Fprintf(&b, "> 图表导出不可用：%s\n", mdkOneLine(asset.Reason))
 	}
 	return []byte(b.String()), nil
 }
@@ -147,11 +149,11 @@ func writeMDVerdicts(b *strings.Builder, d Data) {
 	b.WriteString("| 判定 | 结论 | 证据 | 置信度 |\n")
 	b.WriteString("|---|---|---|---:|\n")
 	for _, v := range d.Verdicts {
-		fmt.Fprintf(b, "| %s | %s | %s | %s |\n",
+		fmt.Fprintf(b, "| %s | %s | %s | %.2f |\n",
 			mdkCell(v.Verdict),
 			mdkCell(v.Reason),
 			mdkCell(strings.Join(v.Evidence, "；")),
-			mdkNumber(v.Confidence),
+			v.Confidence,
 		)
 	}
 	b.WriteString("\n")
@@ -169,17 +171,17 @@ func writeMDOverview(b *strings.Builder, d Data) {
 	b.WriteString("## 概览\n\n")
 	b.WriteString("| 指标 | 数值 |\n")
 	b.WriteString("|---|---:|\n")
-	fmt.Fprintf(b, "| span 总数 | %s |\n", mdkNumber(float64(s.Spans)))
-	fmt.Fprintf(b, "| PID 数 | %s |\n", mdkNumber(float64(s.PIDs)))
-	fmt.Fprintf(b, "| TID 数 | %s |\n", mdkNumber(float64(s.TIDs)))
+	fmt.Fprintf(b, "| span 总数 | %s |\n", mdkInt(s.Spans))
+	fmt.Fprintf(b, "| PID 数 | %s |\n", mdkInt(s.PIDs))
+	fmt.Fprintf(b, "| TID 数 | %s |\n", mdkInt(s.TIDs))
 	fmt.Fprintf(b, "| 总耗时（ms） | %s |\n", mdkNumber(s.TotalMS))
 	fmt.Fprintf(b, "| p50（ms） | %s |\n", mdkNumber(s.P50MS))
 	fmt.Fprintf(b, "| p95（ms） | %s |\n", mdkNumber(s.P95MS))
 	fmt.Fprintf(b, "| p99（ms） | %s |\n", mdkNumber(s.P99MS))
 	fmt.Fprintf(b, "| 最大（ms） | %s |\n", mdkNumber(s.MaxMS))
-	fmt.Fprintf(b, "| 慢 span 数 | %s |\n", mdkNumber(float64(s.SlowSpans)))
+	fmt.Fprintf(b, "| 慢 span 数 | %s |\n", mdkInt(s.SlowSpans))
 	fmt.Fprintf(b, "| 慢阈值（ms） | %s |\n", mdkNumber(s.SlowThresholdMS))
-	fmt.Fprintf(b, "| dropped_events | %s |\n", mdkNumber(float64(s.DroppedEvents)))
+	fmt.Fprintf(b, "| dropped_events | %s |\n", mdkUint(s.DroppedEvents))
 	b.WriteString("\n")
 }
 
@@ -200,7 +202,7 @@ func writeMDHost(b *strings.Builder, d Data) {
 		fmt.Fprintf(b, "| %s | %s | %s | %s | %s | %s | %s |\n",
 			mdkCell(f.Function),
 			mdkCell(f.Category),
-			mdkNumber(float64(f.Count)),
+			mdkInt(f.Count),
 			mdkNumber(f.TotalMS),
 			mdkNumber(f.P50MS),
 			mdkNumber(f.P95MS),
@@ -219,7 +221,7 @@ func writeMDHost(b *strings.Builder, d Data) {
 		for _, c := range d.Categories {
 			fmt.Fprintf(b, "| %s | %s | %s | %s%% |\n",
 				mdkCell(c.Category),
-				mdkNumber(float64(c.Count)),
+				mdkInt(c.Count),
 				mdkNumber(c.TotalMS),
 				mdkNumber(c.SpanPct),
 			)
@@ -331,7 +333,7 @@ func writeMDBlocking(b *strings.Builder, d Data) {
 			b.WriteString("|---|---:|---:|\n")
 			for _, row := range rows {
 				fmt.Fprintf(b, "| %s | %s | %s |\n",
-					mdkCell(row.name), mdkNumber(row.off), mdkNumber(float64(row.spans)))
+					mdkCell(row.name), mdkNumber(row.off), mdkInt(row.spans))
 			}
 			b.WriteString("\n")
 		}
@@ -355,7 +357,7 @@ func writeMDStacks(b *strings.Builder, d Data) {
 		return
 	}
 	fmt.Fprintf(b, "- 状态：`available` ｜ 采样点：%s ｜ 唯一栈：%s\n\n",
-		mdkNumber(float64(fg.Meta.Samples)), mdkNumber(float64(fg.Meta.UniqueStacks)))
+		mdkUint(fg.Meta.Samples), mdkInt(fg.Meta.UniqueStacks))
 
 	if len(fg.TopNPU) > 0 {
 		rows := fg.TopNPU
@@ -368,8 +370,8 @@ func writeMDStacks(b *strings.Builder, d Data) {
 			fmt.Fprintf(b, "| %s | %s | %s | %s | %s%% | %s |\n",
 				mdkCell(row.Name),
 				mdkCell(row.Module),
-				mdkNumber(float64(row.Samples)),
-				mdkNumber(float64(row.Self)),
+				mdkUint(row.Samples),
+				mdkUint(row.Self),
 				mdkNumber(row.SelfPct),
 				mdkCell(row.Category),
 			)
@@ -382,7 +384,7 @@ func writeMDStacks(b *strings.Builder, d Data) {
 		b.WriteString("|---|---:|---:|\n")
 		for _, row := range fg.Categories {
 			fmt.Fprintf(b, "| %s | %s | %s%% |\n",
-				mdkCell(row.Name), mdkNumber(float64(row.Samples)), mdkNumber(row.Pct))
+				mdkCell(row.Name), mdkUint(row.Samples), mdkNumber(row.Pct))
 		}
 		b.WriteString("\n")
 	}
@@ -497,12 +499,12 @@ func writeMDOps(b *strings.Builder, d Data) {
 	trace := d.OpsTrace
 	b.WriteString("## 算子级\n\n")
 	summary := "- 来源：" + mdkVal(trace.Source) + " ｜ 事件数：" +
-		mdkNumber(float64(trace.TotalEvents))
+		mdkInt64(trace.TotalEvents)
 	if trace.WindowS > 0 {
 		summary += " ｜ 时间窗：" + mdkNumber(trace.WindowS) + " s"
 	}
 	if trace.Tokens > 0 {
-		summary += " ｜ tokens：" + mdkNumber(float64(trace.Tokens))
+		summary += " ｜ tokens：" + mdkInt64(trace.Tokens)
 	}
 	b.WriteString(summary + "\n\n")
 
@@ -510,7 +512,7 @@ func writeMDOps(b *strings.Builder, d Data) {
 		b.WriteString("没有按算子聚合的明细，只能给出上面的计数。\n\n")
 		return
 	}
-	rows := append([]opsNameRow(nil), mdkOpsRows(trace.ByName)...)
+	rows := append([]ops.NameRow(nil), trace.ByName...)
 	sort.Slice(rows, func(i, j int) bool {
 		if rows[i].SumDurMS == rows[j].SumDurMS {
 			return rows[i].Name < rows[j].Name
@@ -527,7 +529,7 @@ func writeMDOps(b *strings.Builder, d Data) {
 	for _, row := range rows {
 		fmt.Fprintf(b, "| %s | %s | %s | %s | %s%% |\n",
 			mdkCell(row.Name),
-			mdkNumber(float64(row.Count)),
+			mdkInt64(row.Count),
 			mdkNumber(row.SumDurMS),
 			mdkNumber(row.PerSecond),
 			mdkNumber(row.SharePct),
@@ -537,22 +539,6 @@ func writeMDOps(b *strings.Builder, d Data) {
 	if truncated {
 		fmt.Fprintf(b, "（仅显示前 %d 个算子）\n\n", mdkOpsTopLimit)
 	}
-}
-
-// opsNameRow mirrors the fields of ops.NameRow that the Markdown table needs;
-// keeping it local avoids importing the ops package just for a type alias.
-type opsNameRow struct {
-	Name      string
-	Count     int64
-	SumDurMS  float64
-	PerSecond float64
-	SharePct  float64
-}
-
-func mdkOpsRows(rows interface {
-	// This signature is replaced below by the concrete helper.
-}) []opsNameRow {
-	return nil
 }
 
 // --- 不可用项 -----------------------------------------------------------------
@@ -667,7 +653,7 @@ func mdkWriteMetricTable(b *strings.Builder, stats []MetricStat) {
 			mdkNumber(stat.Mean),
 			mdkNumber(stat.P95),
 			mdkNumber(stat.Max),
-			mdkNumber(float64(stat.Points)),
+			mdkInt(stat.Points),
 		)
 	}
 	b.WriteString("\n")
@@ -733,6 +719,20 @@ func mdkVal(s string) string {
 		return mdkNA
 	}
 	return "`" + strings.ReplaceAll(s, "`", "'") + "`"
+}
+
+// mdkInt renders a count. Counts are exact observations, so they never get a
+// decimal point.
+func mdkInt(v int) string {
+	return strconv.Itoa(v)
+}
+
+func mdkInt64(v int64) string {
+	return strconv.FormatInt(v, 10)
+}
+
+func mdkUint(v uint64) string {
+	return strconv.FormatUint(v, 10)
 }
 
 // mdkMS renders a millisecond value with its unit.
