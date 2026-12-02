@@ -656,7 +656,19 @@ func attachTargets(opts Options, collection *ebpf.Collection, functions []Functi
 }
 
 func consumeRing(reader *ringbuf.Reader, functionLibraries map[string]string, writer *runlog.Writer, sink func(runlog.Span), contextFeed *contextfeed.Feed) error {
+	// Flush periodically, like the metrics and hardware collectors already do.
+	// Writer.Flush is what updates manifest.json's event count and fsyncs the
+	// segment, so without it a long capture reports zero events for its whole
+	// duration and a hard kill loses everything still in the 128 KB buffer.
+	lastFlush := time.Now()
+	const flushInterval = 2 * time.Second
 	for {
+		if writer != nil && time.Since(lastFlush) >= flushInterval {
+			if err := writer.Flush(); err != nil {
+				return err
+			}
+			lastFlush = time.Now()
+		}
 		reader.SetDeadline(time.Now().Add(250 * time.Millisecond))
 		record, err := reader.Read()
 		if err != nil {

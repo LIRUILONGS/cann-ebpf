@@ -5,9 +5,11 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"cann-ebpf/internal/discovery"
@@ -193,7 +195,16 @@ func cmdAttach(args []string) int {
 	// Capture stops at --duration, but teardown can close hundreds of uprobes
 	// and collect batch summaries afterwards. Give teardown a separate grace
 	// window instead of cancelling at duration+10s.
-	ctx, cancel := context.WithTimeout(context.Background(), *duration+2*time.Minute)
+	// Ctrl-C must end the capture, not the process. Without a handler Go exits
+	// immediately on SIGINT and runs no defers, so the run directory is left
+	// with manifest.json at status=running, no event count, no segment hashes
+	// and no summary.json — the worst possible state for an operator who
+	// interrupted a long capture. Converting the signal into context
+	// cancellation takes the normal early-stop path, which runs the full
+	// teardown. sample/stacks/baseline already worked this way.
+	sigCtx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stopSignals()
+	ctx, cancel := context.WithTimeout(sigCtx, *duration+2*time.Minute)
 	defer cancel()
 	result, err := probes.Run(probes.Options{
 		Context: ctx, PIDs: pids, ProcRoot: *procRoot, Profile: profile.Doc,
