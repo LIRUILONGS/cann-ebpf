@@ -41,7 +41,7 @@ var groupSections = map[string][]string{
 	"blocking": {"host"},
 	"submit":   {"s-probestats", "s-memcpy", "s-doorbell"},
 	"stacks":   {"flame"},
-	"device":   {"device"},
+	"device":   {"device", "s-hccs"},
 	"driver":   {"driver"},
 	"memnet":   {"memnet"},
 	"runtime":  {"runtime"},
@@ -50,7 +50,7 @@ var groupSections = map[string][]string{
 
 // allSectionIDs is every section the template can render. Anything not selected
 // is hidden, so an unknown future section stays hidden until it is mapped.
-var allSectionIDs = []string{"guide", "host", "s-probestats", "s-memcpy", "s-doorbell", "device", "runtime", "driver", "memnet", "flame", "s-ops"}
+var allSectionIDs = []string{"guide", "host", "s-probestats", "s-memcpy", "s-doorbell", "s-hccs", "device", "runtime", "driver", "memnet", "flame", "s-ops"}
 
 // GroupIDs returns the ids in declaration order.
 func GroupIDs() []string {

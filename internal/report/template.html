@@ -171,6 +171,9 @@ section { position: relative; padding: 76px 0; }
 .sec-label::before { content: ""; width: 22px; height: 1px; background: linear-gradient(90deg, var(--violet), var(--cyan)); }
 h2.sec-title { font-size: clamp(26px, 3vw, 40px); line-height: 1.12; letter-spacing: -.03em; margin: 12px 0 14px; font-weight: 780; }
 .sec-desc { color: var(--muted); font-size: 15.5px; margin: 0; }
+/* Sub-section head inside a chapter (提交路径 has three parts) */
+.sub-head { max-width: 720px; margin: 26px 0 12px; }
+.sub-title { font-size: 19px; line-height: 1.25; letter-spacing: -.01em; margin: 0 0 8px; font-weight: 700; }
 .sec-desc code, .inline-code { font-family: var(--mono); font-size: .88em; color: var(--cyan); background: rgba(42,212,240,.08); border: 1px solid rgba(42,212,240,.16); padding: 1px 6px; border-radius: 6px; }
 
 /* capability grid */
@@ -513,10 +516,11 @@ footer { border-top: 1px solid var(--line); padding: 40px 0 54px; margin-top: 40
 <section id="s-probestats" style="display:none">
   <div class="wrap">
     <div class="sec-head reveal">
-      <span class="sec-label">Probe counters</span>
-      <h2 class="sec-title">提交路径实测计数</h2>
-      <p class="sec-desc">BPF 探针里直接计数，不受采样与丢包影响；用来判断“调用次数”这类事实，而不是耗时。</p>
+      <span class="sec-label">Submission path</span>
+      <h2 class="sec-title">提交路径</h2>
+      <p class="sec-desc">一条链上的三段：<b>调用次数</b>（BPF 探针内精确计数，不受采样与丢包影响）→ <b>数据流向</b>（memcpy 方向与字节量）→ <b>驱动放大</b>（门铃 ÷ 提交）。三块一起读，才能判断“提交路径重不重”。</p>
     </div>
+    <h3 class="sub-title">实测调用计数</h3>
     <div class="grid-charts">
       <div class="chart-card span-12">
         <header>
@@ -564,9 +568,8 @@ footer { border-top: 1px solid var(--line); padding: 40px 0 54px; margin-top: 40
 <section id="s-memcpy" style="display:none">
   <div class="wrap">
     <div class="sec-head reveal">
-      <span class="sec-label">Memcpy directions</span>
-      <h2 class="sec-title" id="s-memcpy-title">memcpy 方向分布</h2>
-      <p class="sec-desc">按 aclrtMemcpyAsync / rtMemcpyAsync 的 size_bytes 与 memcpy_kind 汇总：0=H2H、1=H2D、2=D2H、3=D2D。缺少 size_bytes 的调用只计入次数与耗时，不把未知大小当作 0 字节。</p>
+      <h3 class="sub-title" id="s-memcpy-title">memcpy 方向分布</h3>
+      <p class="sec-desc">按 aclrtMemcpyAsync / rtMemcpyAsync 的 size_bytes 与 memcpy_kind 汇总：0=H2H、1=H2D、2=D2H、3=D2D。缺 size_bytes 的调用只计次数与耗时，不把未知大小当作 0 字节。</p>
     </div>
     <div class="grid-charts">
       <div class="chart-card span-12">
@@ -598,9 +601,8 @@ footer { border-top: 1px solid var(--line); padding: 40px 0 54px; margin-top: 40
 <section id="s-doorbell" style="display:none">
   <div class="wrap">
     <div class="sec-head reveal">
-      <span class="sec-label">Doorbell / submit</span>
-      <h2 class="sec-title" id="s-doorbell-title">驱动门铃与提交比值</h2>
-      <p class="sec-desc">npu_task_doorbell_total 与 npu_task_submit_total 的速率比（doorbell ÷ submit）。两者不是同一层：submit 是 trs_ioctl 提交调用，doorbell 是底层门铃；比值越高说明驱动批处理越有效。</p>
+      <h3 class="sub-title" id="s-doorbell-title">驱动门铃与提交比值</h3>
+      <p class="sec-desc">npu_task_doorbell_total 与 npu_task_submit_total 的速率比（doorbell ÷ submit）。两者不是同一层：submit 是 trs_ioctl 提交调用，doorbell 是底层门铃。读法：比值 ≈ 1 表示一次提交一次门铃；&lt; 1 表示一次门铃覆盖多次提交（批处理）；&gt; 1 表示一次提交触发多次门铃。</p>
     </div>
     <p class="sec-desc" id="doorbellRatio" style="margin:0 0 12px"></p>
     <div class="grid-charts">
