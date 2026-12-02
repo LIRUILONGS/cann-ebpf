@@ -909,6 +909,8 @@ chmod +x cann-ebpf-linux-arm64
 - [docs/STACKS-FLAMEGRAPH.md](docs/STACKS-FLAMEGRAPH.md)：内核栈火焰图采集与报告
 - [docs/DIAGNOSE.md](docs/DIAGNOSE.md)：诊断输出说明
 - [docs/METRICS-CATALOG.md](docs/METRICS-CATALOG.md)：指标目录
+- [docs/COMMANDS.md](docs/COMMANDS.md)：全部 18 个命令与参数（由二进制 `-h` 生成）
+- [docs/OBSERVATION-CATEGORIES.md](docs/OBSERVATION-CATEGORIES.md)：观测分类与按类别导出
 
 ## 版本状态
 

@@ -1,0 +1,419 @@
+# 命令参考
+
+本文件由二进制自身的 `-h` 输出生成，参数以代码为准。日期：2026-12-02。
+
+通用约定：
+
+- 所有命令都支持 `-h` 查看参数；`--json` 为机器可读输出（若该命令有）。
+- 采集类命令写到 `--out` 指定的目录，目录里是 `spans.jsonl` / `metrics.jsonl` / `manifest.json` 等契约文件。
+- `report` 是只读的：它只读契约文件，不会重新挂探针。
+
+## 总览
+
+| 命令 | 用途 | 何时用 |
+|---|---|---|
+| [`preflight`](#preflight) | 环境自检：内核、BTF、BPF 权限、依赖、目标进程可达 | attach 前先跑，失败给可执行的修复建议 |
+| [`validate`](#validate) | 校验配置 / profile 文件 | 只读；不碰目标进程 |
+| [`discover`](#discover) | 发现目标进程并给出 attach 计划（默认 dry-run） | 看清会挂到哪些 PID/so 再动手 |
+| [`pids`](#pids) | 按 profile 找目标 PID | 给 attach 的 --pid 用 |
+| [`attach`](#attach) | 采集 host span（uprobe），可选指标、硬件、自动出报告 | 最常用的采集入口 |
+| [`attach-tracefs`](#attach-tracefs) | 用 tracefs 方式挂载探针（无 BTF / 兼容路径） | attach 因 BTF 不可用失败时用 |
+| [`report-once`](#report-once) | 发现 + 采集 + 出报告一条龙 | 新手一条命令出结果 |
+| [`sample`](#sample) | 只采指标，不采 span（DCMI / npu-smi / proc / system / prometheus / 内存 / 网络 / 驱动 / HCCS / msprof） | 看设备与主机指标 |
+| [`metrics`](#metrics) | 把 metrics.jsonl 导成 Prometheus 文本，或起一个 /metrics 端口 | 接 Prometheus / Grafana |
+| [`analytics`](#analytics) | 对 metrics 做聚合分析，可 csv/json、可按维度分组 | 自己算 P95/分维度账 |
+| [`trace`](#trace) | 把 spans.jsonl 按 trace 分组打印，用于单请求追踪 | 排查单个请求的调用链 |
+| [`diagnose`](#diagnose) | 对一次 run 做阈值判定，给结论 + 证据 | 报告顶部的「判定与证据」就是它 |
+| [`compare`](#compare) | A/B 两次 run 对比（按速率，不按计数） | 改配置/改版本前后对比 |
+| [`stacks`](#stacks) | 按频率采目标进程的内核栈，产出火焰图数据 | 看 CPU 卡在内核哪条路径 |
+| [`report`](#report) | 由已有 run 生成单文件 HTML / Markdown，可按类别导出 | 不重新采集，只重新呈现 |
+| [`ops`](#ops) | 解析 msprof op-level trace，出算子级报告 | 算子级定位 |
+| [`baseline`](#baseline) | 扫机器静态清单，出 JSON/MD/HTML（含整机拓扑） | 换机、扩容、报障时先跑 |
+| [`version`](#version) | 打印版本 | 提 issue 时附上 |
+
+## preflight
+
+**环境自检：内核、BTF、BPF 权限、依赖、目标进程可达**
+
+```bash
+cann-ebpf preflight --json
+```
+
+| 参数 | 类型 | 说明 | 默认 |
+|---|---|---|---|
+| `-json` | 开关 | json output | — |
+
+## validate
+
+**校验配置 / profile 文件**
+
+```bash
+cann-ebpf validate --config profiles/vllm-ascend.yaml
+```
+
+| 参数 | 类型 | 说明 | 默认 |
+|---|---|---|---|
+| `-config` | string | config or profile path | — |
+| `-json` | 开关 | json output | — |
+
+## discover
+
+**发现目标进程并给出 attach 计划（默认 dry-run）**
+
+```bash
+cann-ebpf discover --profile vllm-ascend --json
+```
+
+| 参数 | 类型 | 说明 | 默认 |
+|---|---|---|---|
+| `-config` | string | explicit config/profile path | — |
+| `-dry-run` | 开关 | discovery only; attach is not implemented in M0 | true |
+| `-json` | 开关 | json output | — |
+| `-max-processes` | int | override max processes | — |
+| `-pid` | int | target pid | — |
+| `-proc-root` | string | procfs root | "/proc" |
+| `-profile` | string | profile name, path, or auto | — |
+| `-profiles-dir` | string | profiles directory | "profiles" |
+
+## pids
+
+**按 profile 找目标 PID**
+
+```bash
+cann-ebpf pids --profile vllm-ascend --json
+```
+
+| 参数 | 类型 | 说明 | 默认 |
+|---|---|---|---|
+| `-json` | 开关 | print JSON | — |
+| `-profile` | string | vllm-ascend, orinfer, or auto | "vllm-ascend" |
+
+## attach
+
+**采集 host span（uprobe），可选指标、硬件、自动出报告**
+
+```bash
+cann-ebpf attach --profile vllm-ascend --duration 10m --out runs/ebpf-x
+```
+
+| 参数 | 类型 | 说明 | 默认 |
+|---|---|---|---|
+| `-all` | 开关 | attach every process matched by the profile | — |
+| `-blocking` | string | host blocking probes: auto\|on\|off (sched_switch off-CPU and futex_wait) | "auto" |
+| `-context-socket` | string | override Unix socket for vLLM batch/request context | — |
+| `-device-jsonl` | string | external msPTI collector device.jsonl to import into the run directory | — |
+| `-duration` | duration | capture duration | 10s |
+| `-hardware` | string | coarse hardware sampling: auto\|on\|off | "auto" |
+| `-hardware-backend` | string | hardware backend: npu-smi (default) or dcmi (requires dcmi_probe) | — |
+| `-hardware-interval` | duration | hardware sampling interval override (default: profile hardware.interval_s) | — |
+| `-json` | 开关 | json summary | — |
+| `-metrics` | string | integrated cann.metrics.v1 sampling: auto\|on\|off | "auto" |
+| `-metrics-cgroup` | value | cgroup v2 path to sample (repeatable) | — |
+| `-metrics-dcmi-ext` | 开关 | sample extended DCMI scalar metrics (AIVector/AICPU/CtrlCPU/NPU, clocks, HBM bandwidth/temperature, ECC, voltage, | — |
+| `-metrics-dcmi-ext-interval` | duration | DCMI extended sampling interval (minimum 5s) | 10s |
+| `-metrics-driver` | 开关 | also collect NPU driver-layer eBPF metrics (kprobes + ioctl tracepoints) | — |
+| `-metrics-hccs` | 开关 | sample passive HCCS lane counters via npu-smi info -t hccs -i N -c 0 | — |
+| `-metrics-hccs-interval` | duration | HCCS passive sampling interval (minimum 10s; 10s is diagnostic only) | 30s |
+| `-metrics-interval` | duration | base interval for DCMI, process, cgroup, system and Prometheus metrics | 1s |
+| `-metrics-memory` | 开关 | also collect memory/IOMMU eBPF metrics (memcpy size mix, IOVA paths, rcache hit rate, allocation mode) | — |
+| `-metrics-network` | 开关 | also collect network eBPF metrics (tcp send/recv, retransmit, loss, dev_queue_xmit) | — |
+| `-metrics-npu-backend` | string | NPU metrics backend: auto\|dcmi\|npu-smi\|both\|off | "auto" |
+| `-metrics-proc` | 开关 | also sample CPU/RSS for the discovered target PIDs | — |
+| `-metrics-system` | 开关 | also sample host CPU/load/memory/PSI/disk/net/thermal/frequency metrics | — |
+| `-min-duration` | duration | minimum span duration | — |
+| `-no-context` | 开关 | disable contextfeed/plugin socket; use pure-eBPF spans only | — |
+| `-output` | string | output directory | — |
+| `-pid` | string | comma-separated target PIDs, or 'auto' (default: auto) | — |
+| `-preflight` | string | environment preflight before attach: enforce\|warn\|off | "enforce" |
+| `-proc-root` | string | procfs root for discovery | "/proc" |
+| `-profile` | string | profile name or path | "vllm-ascend" |
+| `-profiles-dir` | string | profiles directory | "profiles" |
+| `-prometheus` | value | Prometheus endpoint as [name=]http(s)://host/metrics (repeatable) | — |
+| `-prometheus-include` | value | Prometheus metric-name allowlist regex (repeatable) | — |
+| `-python-batch` | 开关 | enable read-only pure-eBPF vLLM SchedulerOutput batch probe | — |
+| `-python-batch-lib` | string | explicit libpython3.12.so path for --python-batch | — |
+| `-python-batch-max-events` | int | maximum batch ring-buffer events retained per worker | 20000 |
+| `-python-batch-offsets` | string | CPython/vLLM offset bundle JSON (default: embedded pinned profile) | — |
+| `-python-batch-require-type` | string | required batch owner type substring | "SchedulerOutput" |
+| `-report` | string | generate HTML after capture: off\|auto\|<path> | "off" |
+| `-report-max-spans` | int | maximum scatter points embedded in the auto report; 0 keeps all | 20000 |
+| `-report-title` | string | auto report title override | — |
+
+## attach-tracefs
+
+**用 tracefs 方式挂载探针（无 BTF / 兼容路径）**
+
+```bash
+cann-ebpf attach-tracefs --duration 30s --json
+```
+
+| 参数 | 类型 | 说明 | 默认 |
+|---|---|---|---|
+| `-dry-run` | 开关 | resolve and list probes without attaching | — |
+| `-duration` | duration | capture duration | 10s |
+| `-json` | 开关 | json summary | — |
+| `-only` | string | comma-separated function names or categories to attach | — |
+| `-output` | string | output directory | — |
+| `-pid` | int | target pid (required) | — |
+| `-profile` | string | profile name or path | "vllm-ascend" |
+| `-profiles-dir` | string | profiles directory | "profiles" |
+
+## report-once
+
+**发现 + 采集 + 出报告一条龙**
+
+```bash
+cann-ebpf report-once --pid auto --duration 10m --out runs/once-x
+```
+
+| 参数 | 类型 | 说明 | 默认 |
+|---|---|---|---|
+| `-duration` | duration | collection duration | 10m0s |
+| `-freq` | int | stack sampling frequency in Hz (1..999) | 99 |
+| `-metrics` | string | metrics mode: auto\|on\|off | "auto" |
+| `-no-stacks` | 开关 | skip kernel stack sampling / flamegraph | — |
+| `-out` | string | new output directory (required) | — |
+| `-pid` | value | target host PID (repeatable; pass all vLLM frontend/EngineCore/Worker PIDs) | — |
+| `-profile` | string | vllm-ascend or orinfer | "vllm-ascend" |
+| `-profiles-dir` | string | profile directory | "profiles" |
+
+## sample
+
+**只采指标，不采 span（DCMI / npu-smi / proc / system / prometheus / 内存 / 网络 / 驱动 / HCCS / msprof）**
+
+```bash
+cann-ebpf sample --out runs/met --npu-smi --npu-smi-ext --system --interval 5s
+```
+
+| 参数 | 类型 | 说明 | 默认 |
+|---|---|---|---|
+| `-cgroup` | value | cgroup v2 path to sample (repeatable) | — |
+| `-dcmi` | 开关 | sample the dcmi_probe backend | — |
+| `-dcmi-ext` | 开关 | sample extended DCMI fields: AIVector/AICPU/CtrlCPU/NPU utilisation, clocks, HBM bandwidth/temperature, ECC, volta | — |
+| `-dcmi-ext-interval` | duration | DCMI extended sampling interval (minimum 5s) | 10s |
+| `-driver` | 开关 | sample NPU driver-layer eBPF metrics (kprobes + ioctl tracepoints; requires --pid) | — |
+| `-duration` | duration | collection duration; 0 means until SIGINT/SIGTERM | — |
+| `-hccs` | 开关 | sample passive HCCS lane counters via npu-smi info -t hccs -i N -c 0 (30s interval) | — |
+| `-hccs-interval` | duration | HCCS passive sampling interval (minimum 10s; 10s is diagnostic only) | 30s |
+| `-include` | value | Prometheus metric-name allowlist regex (repeatable) | — |
+| `-interval` | duration | base sampling interval | 1s |
+| `-json` | 开关 | print a JSON result summary | — |
+| `-memory` | 开关 | sample memory/IOMMU eBPF metrics: memcpy size mix, IOVA alloc/free paths, rcache hit rate, allocation mode (requir | — |
+| `-msprof` | 开关 | sample AI Core pipe utilisation via msprof system profiling (sample-based; attaches to a running device, no restar | — |
+| `-msprof-container` | string | docker container that holds the CANN toolkit (msprof runs inside it); empty runs msprof on the host | — |
+| `-msprof-devices` | string | comma separated device ids for msprof (empty = 0..7) | — |
+| `-msprof-interval` | duration | msprof sampling interval (minimum 30s) | 1m0s |
+| `-network` | 开关 | sample network eBPF metrics: tcp send/recv, retransmit, loss, dev_queue_xmit (requires --pid) | — |
+| `-npu-smi` | 开关 | sample npu-smi info (minimum interval 5s) | — |
+| `-npu-smi-ext` | 开关 | sample extended npu-smi fields: clocks, HBM bandwidth util, ECC, voltage, PCIe errors (30s interval) | — |
+| `-out` | string | output directory for metrics.jsonl and metrics.meta.json (required) | — |
+| `-pid` | value | process id to sample from /proc (repeatable) | — |
+| `-prometheus` | value | Prometheus endpoint as [name=]http(s)://host/metrics (repeatable) | — |
+| `-system` | 开关 | sample host metrics from procfs and sysfs | — |
+
+## metrics
+
+**把 metrics.jsonl 导成 Prometheus 文本，或起一个 /metrics 端口**
+
+```bash
+cann-ebpf metrics --input runs/x --listen 127.0.0.1:9101
+```
+
+| 参数 | 类型 | 说明 | 默认 |
+|---|---|---|---|
+| `-input` | string | run directory or parent directory containing run directories | — |
+| `-listen` | string | serve metrics on this address, e.g. 127.0.0.1:9101 | — |
+| `-out` | string | write metrics text to this file instead of stdout | — |
+
+## analytics
+
+**对 metrics 做聚合分析，可 csv/json、可按维度分组**
+
+```bash
+cann-ebpf analytics --input runs/x --group-by lane,handler --format csv
+```
+
+| 参数 | 类型 | 说明 | 默认 |
+|---|---|---|---|
+| `-device` | string | only this device | — |
+| `-format` | string | output format: csv or json | "csv" |
+| `-group-by` | string | extra dimensions to split by, e.g. 'lane,handler' | — |
+| `-input` | string | metrics.jsonl path or a run directory containing it | — |
+| `-label` | string | label filters as k=v,k2=v2 | — |
+| `-metric` | string | metric name glob, e.g. 'npu_hccs_*' (empty = all) | — |
+| `-out` | string | output file (empty = stdout) | — |
+| `-percentiles` | string | comma separated percentiles on a 0-100 scale, e.g. 50,95,99,99.9 | "50,95,99" |
+| `-source` | string | only this source | — |
+| `-verdicts` | 开关 | emit structured verdicts (conclusions with evidence) instead of rows | — |
+| `-window` | duration | aggregation window | 1m0s |
+
+## trace
+
+**把 spans.jsonl 按 trace 分组打印，用于单请求追踪**
+
+```bash
+cann-ebpf trace --input runs/x/spans.jsonl --trace-id abc --limit 20
+```
+
+| 参数 | 类型 | 说明 | 默认 |
+|---|---|---|---|
+| `-input` | string | spans.jsonl path | — |
+| `-json` | 开关 | json output | — |
+| `-limit` | int | maximum traces to show (0 = all) | 20 |
+| `-trace-id` | string | only show one trace_id | — |
+
+## diagnose
+
+**对一次 run 做阈值判定，给结论 + 证据**
+
+```bash
+cann-ebpf diagnose --input runs/ebpf-x --json
+```
+
+| 参数 | 类型 | 说明 | 默认 |
+|---|---|---|---|
+| `-batch-id` | string | only spans with this batch_id | — |
+| `-device-container-id` | string | container id used to translate device pid/tid to host ids | — |
+| `-device-tolerance` | duration | max host/device API start skew for the M3 join | 100µs |
+| `-end-ns` | int | window end in monotonic ns | — |
+| `-futex-ratio` | float | futex/wall threshold for host_lock_contention | 0.3 |
+| `-hbm-free-pct` | float | HBM free percentage threshold for hbm_pressure | 5 |
+| `-input` | string | run directory or spans.jsonl path | — |
+| `-json` | 开关 | json output | — |
+| `-last` | duration | window of the last duration before the newest span | — |
+| `-offcpu-ratio` | float | off-CPU/wall threshold for host_lock_contention | 0.5 |
+| `-out` | string | write the report to this file instead of stdout | — |
+| `-pid` | string | comma-separated PIDs | — |
+| `-request-id` | string | only spans whose request_ids contain this ID | — |
+| `-run` | string | alias for --input (run directory) | — |
+| `-slow-threshold` | duration | minimum duration for the evidence list | 1ms |
+| `-start-ns` | int | window start in monotonic ns (same domain as span start_ns) | — |
+| `-tid` | string | comma-separated TIDs | — |
+| `-top` | int | maximum rows per ranking | 10 |
+| `-trace-id` | string | only spans with this trace_id | — |
+
+## compare
+
+**A/B 两次 run 对比（按速率，不按计数）**
+
+```bash
+cann-ebpf compare --baseline runs/a --candidate runs/b --json
+```
+
+```text
+usage: cann-ebpf compare --baseline <run> --candidate <run> \
+         [--baseline-metrics <dir>] [--candidate-metrics <dir>] [--json]
+```
+
+（无参数）
+
+## stacks
+
+**按频率采目标进程的内核栈，产出火焰图数据**
+
+```bash
+cann-ebpf stacks --pid auto --duration 30s --freq 99 --out runs/stacks-x
+```
+
+| 参数 | 类型 | 说明 | 默认 |
+|---|---|---|---|
+| `-duration` | duration | sampling duration (must be > 0) | 30s |
+| `-freq` | int | sampling frequency in Hz (1..999) | 99 |
+| `-kernel-filter` | string | kernel stack filter: all or npu | "all" |
+| `-out` | string | output run directory | runs/stacks-<UTC timestamp> |
+| `-pid` | value | target host PID (repeatable), or auto to select the vLLM process tree | — |
+| `-profile` | string | discovery profile used by --pid auto | "vllm-ascend" |
+| `-raw` | 开关 | also write raw addresses to stacks.jsonl | — |
+| `-symbols` | string | kernel symbol category rules YAML; a missing file uses built-in defaults | "profiles/kernel-symbols.yaml" |
+
+## report
+
+**由已有 run 生成单文件 HTML / Markdown，可按类别导出**
+
+```bash
+cann-ebpf report --input runs/x --groups device,driver --format html,md --out r.html
+```
+
+| 参数 | 类型 | 说明 | 默认 |
+|---|---|---|---|
+| `-ab-a` | string | run directory for A/B side A (optional) | — |
+| `-ab-b` | string | run directory for A/B side B (optional) | — |
+| `-ab-workload-id` | string | fixed workload id shared by A/B runs | — |
+| `-browser` | string | browser executable for --images (default: auto-detect Chrome/Chromium/Edge) | — |
+| `-buckets` | int | number of time buckets used by the heatmap and device busy chart | 160 |
+| `-device-container-id` | string | container id used to translate device pid/tid when pidmap.json is absent | — |
+| `-device-mode` | string | device embedding: matched or none | "matched" |
+| `-events` | string | events.jsonl with deployment/change annotations (optional) | — |
+| `-format` | string | report output formats: html, md or html,md | "html" |
+| `-groups` | string | only export these categories, comma separated (see --list-groups) | — |
+| `-groups-format` | string | format of --list-groups output: md, json or csv | "md" |
+| `-groups-out` | string | write the --list-groups output to this file instead of stdout | — |
+| `-images` | 开关 | also render a PNG of each exported document (needs a browser; used by the Markdown export) | — |
+| `-input` | string | run directory or spans.jsonl path | — |
+| `-list-groups` | 开关 | print the export categories and exit | — |
+| `-max-lanes` | int | maximum number of TID lanes embedded in the timeline | 64 |
+| `-max-series` | int | maximum number of metric series embedded in the report | 1024 |
+| `-max-spans` | int | maximum scatter points embedded in the HTML; 0 keeps all spans | 20000 |
+| `-metrics` | string | metrics.jsonl path or metrics run directory (optional) | — |
+| `-min-duration` | duration | minimum span duration shown on the timeline | 50µs |
+| `-msprof-dur-unit` | string | unit of the trace dur field: ns, us or ms (msprof task durations are us) | "us" |
+| `-msprof-tokens` | int | generated tokens covered by --msprof-trace; enables per-token columns | — |
+| `-msprof-trace` | string | msprof Chrome-trace JSON (mindstudio_profiler_output/msprof_*.json or its parent dir) to add op-level charts | — |
+| `-offcpu` | string | offcpu.jsonl with exact off-CPU intervals (optional) | — |
+| `-ops` | string | ops.jsonl with per-op FLOPs/bytes evidence for Roofline (optional) | — |
+| `-otel` | string | otel.jsonl with cross-service trace spans (optional) | — |
+| `-out` | string | write the standalone HTML report to this file | "report.html" |
+| `-roofline-dtype` | string | dtype associated with the Roofline peak values | — |
+| `-roofline-peak-gbps` | float | verified reference peak GB/s for Roofline | — |
+| `-roofline-peak-tflops` | float | verified reference peak TFLOPS for Roofline | — |
+| `-slow-threshold` | duration | slow span threshold used by the CDF, heatmap and evidence counters | 1ms |
+| `-split` | string | write one file per category into this directory, plus index.html | — |
+| `-stacks` | string | stacks run directory or stacks.folded path (optional) | — |
+| `-sweep` | string | sweep.json manifest for the load-latency view (optional) | — |
+| `-title` | string | report title | — |
+| `-top` | int | maximum number of functions in the TopN chart | 15 |
+| `-topology-root-service` | string | optional observed root service for topology | — |
+
+## ops
+
+**解析 msprof op-level trace，出算子级报告**
+
+```bash
+cann-ebpf ops --input msprof.json --dur-unit us --tokens 128 --html ops.html
+```
+
+| 参数 | 类型 | 说明 | 默认 |
+|---|---|---|---|
+| `-dur-unit` | string | unit of the trace dur field: ns, us or ms (msprof task durations are us) | "ns" |
+| `-html` | string | write a self-contained HTML report (inline SVG charts) to this path | — |
+| `-json` | 开关 | machine-readable JSON output | — |
+| `-tokens` | int | tokens generated in the trace window; enables per-token columns | — |
+| `-top` | int | show only the top N name/thread rows (0 = all) | — |
+
+## baseline
+
+**扫机器静态清单，出 JSON/MD/HTML（含整机拓扑）**
+
+```bash
+cann-ebpf baseline --format json,md,html --out baseline --dmi
+```
+
+| 参数 | 类型 | 说明 | 默认 |
+|---|---|---|---|
+| `-dmi` | 开关 | allow dmidecode for DIMM details (needs root; failure only degrades) | — |
+| `-format` | string | comma-separated output formats: json,md,html | "json" |
+| `-no-redact` | 开关 | emit raw serial numbers and MACs | is redacted |
+| `-out` | string | output path base; writes <out>.<format> | "baseline" |
+| `-proc-root` | string | procfs root override | "/proc" |
+| `-sys-root` | string | sysfs root override | "/sys" |
+| `-timeout` | duration | per-command timeout | 5s |
+
+## version
+
+**打印版本**
+
+```bash
+cann-ebpf version
+```
+
+（无参数）
