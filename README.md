@@ -14,14 +14,21 @@ CANN / vLLM-Ascend 的**主机侧只读观测工具**：用 eBPF uprobe 记录�
 | off-CPU / futex | `cann-ebpf attach --blocking on` | 记录 host 阻塞 |
 | 硬件基础指标 | `cann-ebpf sample --npu-smi` | HBM/AICore/功耗/温度 |
 | HBM 扩展指标 | `cann-ebpf sample --npu-smi-ext` | 频率、ECC、电压、PCIe 错误、HBM 利用率（30s 周期） |
-| DCMI 扩展指标 | `cann-ebpf sample --dcmi-ext` | DCMI 直读 AIVector/AICPU/CtrlCPU/NPU、频率、HBM 温度、ECC、电压、PCIe、health error（10s 周期） |
+| DCMI 扩展指标 | `cann-ebpf sample --dcmi-ext` | DCMI 直读 AIVector/AICPU/CtrlCPU/NPU、频率、HBM 温度、ECC、电压、PCIe、health error（10s 周期）；**依赖 `dcmi_probe`，缺了会跳过该源并 `WARN`** |
 | HCCS 被动计数 | `cann-ebpf sample --hccs` | 逐 lane 的 tx/rx bytes/packets、retry、error、link speed（30s 周期，不执行 hccs-bw） |
-| NPU 驱动层指标 | `cann-ebpf sample --driver --pid <pid>` | ioctl、DMA/IOVA、HDC、SVM/XSMEM、任务提交；无符号时显式 unavailable |
+| NPU 驱动层指标 | `cann-ebpf sample --driver --pid <pid>` | ioctl、DMA/IOVA、HDC、SVM/XSMEM、任务提交；内核 eBPF（kprobe + tracepoint），需 root；无符号时显式 unavailable |
+| 内存 / IOMMU 指标 | `cann-ebpf sample --memory --pid <pid>` | memcpy 尺寸分布、IOVA 分配/释放路径、rcache 命中；内核 eBPF，需 root |
+| 网络指标 | `cann-ebpf sample --network --pid <pid>` | tcp send/recv、重传、丢包、dev_queue_xmit；内核 eBPF，需 root |
 | **内核栈火焰图** | `cann-ebpf stacks` | 对目标 host 进程做 99Hz 内核栈采样，输出 `stacks.folded` |
 | 进程/cgroup/system 指标 | `cann-ebpf sample` | procfs、cgroup v2、主机系统 |
 | Prometheus 指标 | `cann-ebpf sample --prometheus ...` | vLLM/Orinfer 等 endpoint |
 | 离线报告 | `cann-ebpf report` | 只读，生成单文件 HTML |
 | host-only 诊断 | `cann-ebpf diagnose` | 只读，JSON/Markdown |
+
+> `sample` 只是**不在目标进程里插 uprobe**，它的 `--driver/--memory/--network` 仍然加载内核
+> eBPF 程序（kprobe + tracepoint），权限要求与 `attach --metrics-*` 相同。三种采集面
+> （uprobe / 内核 eBPF / 外部工具）的边界见
+> [docs/COMMANDS.md](docs/COMMANDS.md#采集方式与权限)。
 | Prometheus exporter | `cann-ebpf metrics` | 导出已有 run 的 `cann_ebpf_*` 指标 |
 | 压测客户端 | `scripts/run_sweep.sh` | 会发负载；不重启服务；有 `sweep.json` 时出 `load_latency` |
 
@@ -974,7 +981,7 @@ chmod +x cann-ebpf-linux-arm64
 - [docs/DIAGNOSE.md](docs/DIAGNOSE.md)：诊断输出说明
 - [docs/METRICS-CATALOG.md](docs/METRICS-CATALOG.md)：指标目录
 - [docs/MSPROF-COLLECT.md](docs/MSPROF-COLLECT.md)：算子级数据怎么用 msprof 采一次（接管启动、导出、`ops` 出报告）
-- [docs/COMMANDS.md](docs/COMMANDS.md)：全部 18 个命令，按「机器 → 检查 → 采集 → 一条龙 → 分析」分五组（由二进制 `-h` 生成）
+- [docs/COMMANDS.md](docs/COMMANDS.md)：全部 18 个命令，五组分类 + 采集方式与权限 + 能力矩阵 + 已知限制（`scripts/gen-commands.py` 从 `-h` 生成）
 - [docs/OBSERVATION-CATEGORIES.md](docs/OBSERVATION-CATEGORIES.md)：观测分类与按类别导出
 
 ## 版本状态

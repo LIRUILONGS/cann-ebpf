@@ -1,6 +1,7 @@
 # 命令参考
 
-本文件由二进制自身的 `-h` 输出生成，参数以代码为准。日期：2026-12-02。
+本文件由 `scripts/gen-commands.py` 从二进制自身的 `-h` 输出生成，参数以代码为准。
+重新生成：先导出每个子命令的 help 到 `.analysis/flags.json`，再 `python3 scripts/gen-commands.py`。日期：2026-12-02。
 
 通用约定：
 
@@ -37,7 +38,7 @@
 |---|---|---|
 | [`attach`](#attach) | 采集 host span（uprobe），可选指标、硬件、自动出报告 | 最常用的采集入口 |
 | [`attach-tracefs`](#attach-tracefs) | 用 tracefs 方式挂载探针（无 BTF / 兼容路径） | attach 因 BTF 不可用失败时用 |
-| [`sample`](#sample) | 只采指标，不采 span（DCMI / npu-smi / proc / system / prometheus / 内存 / 网络 / 驱动 / HCCS / msprof） | 看设备与主机指标 |
+| [`sample`](#sample) | 只采指标、不在目标进程插 uprobe；但 --driver/--memory/--network 仍加载内核 eBPF，需要 root | 看设备与主机指标 |
 | [`stacks`](#stacks) | 按频率采目标进程的内核栈，产出火焰图数据 | 看 CPU 卡在内核哪条路径 |
 
 **四、一条龙** — 发现 + 采集 + 出报告
@@ -57,6 +58,23 @@
 | [`analytics`](#analytics) | 对 metrics 做聚合分析，可 csv/json、可按维度分组 | 自己算 P95/分维度账 |
 | [`compare`](#compare) | A/B 两次 run 对比（按速率，不按计数） | 改配置/改版本前后对比 |
 | [`metrics`](#metrics) | 把 metrics.jsonl 导成 Prometheus 文本，或起一个 /metrics 端口 | 接 Prometheus / Grafana |
+
+## 采集方式与权限
+
+三种采集面，权限和侵入性完全不同。把 "sample 不挂探针" 理解成 "什么也不挂" 是错的：
+`sample` 只是不在目标进程里插 uprobe，它的 eBPF 源照样加载内核程序。
+
+| 采集面 | 谁在用 | 挂在哪 | 侵入性 | 权限 |
+|---|---|---|---|---|
+| 用户态 uprobe | `attach`（默认） | 目标进程的 CANN/ACL/HCCL 函数 | 改目标进程代码段（只读插桩） | root / CAP_SYS_ADMIN |
+| 内核 eBPF | `attach --metrics-*`、`sample --driver/--memory/--network` | kprobe + tracepoint（ioctl、HDC、DMA/IOVA、memcpy、tcp） | 不进目标进程，挂内核 | root / CAP_BPF |
+| 外部工具 / 文件 | `npu-smi`、DCMI、`msprof`、procfs/sysfs、Prometheus | 独立进程或文件系统 | 不碰目标进程 | root（npu-smi、msprof）或普通读权限 |
+
+因此：`sample --driver --pid <pid>` 的权限要求与 `attach --metrics-driver` **完全一样**，
+区别只是 `sample` 不产出 `spans.jsonl`。
+
+`--msprof` 属于第三类：它拉起外部 `msprof` 进程做 system profiling，
+所以 "host 上没有 msprof" 与 eBPF 权限无关——toolkit 通常装在容器里，需要 `--msprof-container`。
 
 ## 采集能力矩阵
 
@@ -84,6 +102,21 @@
 
 `attach` 侧的指标默认跟随 profile（`--metrics auto`）；要全部打开就显式给全部 `--metrics-*`。
 `sample` 至少给一个来源，否则不会产出任何东西。
+
+## 已知限制与异常
+
+这些都实测过，写在这里避免重复踩：
+
+| 场景 | 现象 | 现状 |
+|---|---|---|
+| 缺 `dcmi_probe` 时请求 `--dcmi-ext` | 以前会**中止整个采集** | 已改：只跳过 DCMI 并 `WARN`，其余源照采 |
+| `sample --msprof` 但 host 无 msprof | 采不到利用率，却报 `status=completed`，只有 1 条 platform 记录 | 待改：应为 `degraded` + 提示 `--msprof-container` |
+| `report-once --pid auto` | 报 `auto-detection is not supported`，而 `attach` 支持 auto | 待改：接受 auto 并复用发现逻辑 |
+| `stacks --pid auto` 对 orinfer | auto 只认 vllm 命名，拒绝采样 | 用显式 PID |
+| `discover` / `attach-tracefs` 默认 profile | 默认 `vllm-ascend` 会把 orinfer 排除 | 加 `--profile orinfer` |
+| `trace` 视图无 trace_id | `traces=0 untraced=N` | 不是 bug：没有 context socket 时天然为空 |
+| `compare` 候选 run 缺 manifest window | 报 `run window unknown` | 用两个完整 run 对比 |
+| 采样下限 | npu-smi/DCMI-ext 5s、HCCS 10s、msprof 30s，设小了被拒或降级 | 按上限配置 |
 
 ## 一、机器与版本
 
@@ -254,7 +287,7 @@ cann-ebpf attach-tracefs --duration 30s --json
 
 ### sample
 
-**只采指标，不采 span（DCMI / npu-smi / proc / system / prometheus / 内存 / 网络 / 驱动 / HCCS / msprof）**
+**只采指标、不在目标进程插 uprobe；但 --driver/--memory/--network 仍加载内核 eBPF，需要 root**
 
 ```bash
 cann-ebpf sample --out runs/met --npu-smi --npu-smi-ext --system --interval 5s
