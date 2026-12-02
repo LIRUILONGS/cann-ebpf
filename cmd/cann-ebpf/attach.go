@@ -271,6 +271,21 @@ func cmdAttach(args []string) int {
 		fmt.Printf("device_evidence imported=%v device=%s meta=%s pidmap=%s\n",
 			result.DeviceEvidence.Imported, result.DeviceEvidence.DevicePath,
 			result.DeviceEvidence.MetaPath, result.DeviceEvidence.PIDMapPath)
+		// Config-time warnings (a skipped optional source, for example) belong on
+		// the console too, not only in the JSON payload; otherwise a capture that
+		// silently lacks DCMI looks complete. Some of them already arrive through
+		// result.Warnings, so print only the ones not seen yet.
+		seenWarnings := make(map[string]bool, len(result.Warnings))
+		for _, warning := range result.Warnings {
+			seenWarnings[warning] = true
+		}
+		for _, warning := range metricsWarnings {
+			if seenWarnings[warning] {
+				continue
+			}
+			seenWarnings[warning] = true
+			fmt.Printf("WARN %s\n", warning)
+		}
 		if reportSummary != nil {
 			fmt.Printf("report out=%s spans=%d metrics_series=%d downsampled=%v bytes=%d status=%s\n",
 				reportSummary.Path, reportSummary.Spans, reportSummary.MetricsSeries,
