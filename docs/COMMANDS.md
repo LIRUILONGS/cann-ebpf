@@ -53,6 +53,7 @@
 |---|---|---|
 | [`diagnose`](#diagnose) | 对一次 run 做阈值判定，给结论 + 证据 | 报告顶部的「判定与证据」就是它 |
 | [`report`](#report) | 由已有 run 生成单文件 HTML / Markdown，可按类别导出 | 不重新采集，只重新呈现 |
+| [`chapters`](#chapters) | 一个命令出每个分类的单独报告 + index.html | 要分册给人看时用 |
 | [`ops`](#ops) | 解析 msprof op-level trace，出算子级报告（采集见 docs/MSPROF-COLLECT.md） | 算子级定位，需已有 trace |
 | [`trace`](#trace) | 把 spans.jsonl 按 trace 分组打印，用于单请求追踪 | 排查单个请求的调用链 |
 | [`analytics`](#analytics) | 对 metrics 做聚合分析，可 csv/json、可按维度分组 | 自己算 P95/分维度账 |
@@ -237,7 +238,7 @@ cann-ebpf attach --profile vllm-ascend --duration 10m --out runs/ebpf-x
 | `-json` | 开关 | json summary | — |
 | `-metrics` | string | integrated cann.metrics.v1 sampling: auto\|on\|off | "auto" |
 | `-metrics-cgroup` | value | cgroup v2 path to sample (repeatable) | — |
-| `-metrics-dcmi-ext` | 开关 | sample extended DCMI scalar metrics (AIVector/AICPU/CtrlCPU/NPU, clocks, HBM bandwidth/temperature, ECC, voltage, | — |
+| `-metrics-dcmi-ext` | 开关 | sample extended DCMI scalar metrics (AIVector/AICPU/CtrlCPU/NPU, clocks, HBM bandwidth/temperature, ECC, voltage, PCIe, health errors) | — |
 | `-metrics-dcmi-ext-interval` | duration | DCMI extended sampling interval (minimum 5s) | 10s |
 | `-metrics-driver` | 开关 | also collect NPU driver-layer eBPF metrics (kprobes + ioctl tracepoints) | — |
 | `-metrics-hccs` | 开关 | sample passive HCCS lane counters via npu-smi info -t hccs -i N -c 0 | — |
@@ -298,7 +299,7 @@ cann-ebpf sample --out runs/met --npu-smi --npu-smi-ext --system --interval 5s
 |---|---|---|---|
 | `-cgroup` | value | cgroup v2 path to sample (repeatable) | — |
 | `-dcmi` | 开关 | sample the dcmi_probe backend | — |
-| `-dcmi-ext` | 开关 | sample extended DCMI fields: AIVector/AICPU/CtrlCPU/NPU utilisation, clocks, HBM bandwidth/temperature, ECC, volta | — |
+| `-dcmi-ext` | 开关 | sample extended DCMI fields: AIVector/AICPU/CtrlCPU/NPU utilisation, clocks, HBM bandwidth/temperature, ECC, voltage, PCIe errors, health error count (10s interval) | — |
 | `-dcmi-ext-interval` | duration | DCMI extended sampling interval (minimum 5s) | 10s |
 | `-driver` | 开关 | sample NPU driver-layer eBPF metrics (kprobes + ioctl tracepoints; requires --pid) | — |
 | `-duration` | duration | collection duration; 0 means until SIGINT/SIGTERM | — |
@@ -307,8 +308,8 @@ cann-ebpf sample --out runs/met --npu-smi --npu-smi-ext --system --interval 5s
 | `-include` | value | Prometheus metric-name allowlist regex (repeatable) | — |
 | `-interval` | duration | base sampling interval | 1s |
 | `-json` | 开关 | print a JSON result summary | — |
-| `-memory` | 开关 | sample memory/IOMMU eBPF metrics: memcpy size mix, IOVA alloc/free paths, rcache hit rate, allocation mode (requir | — |
-| `-msprof` | 开关 | sample AI Core pipe utilisation via msprof system profiling (sample-based; attaches to a running device, no restar | — |
+| `-memory` | 开关 | sample memory/IOMMU eBPF metrics: memcpy size mix, IOVA alloc/free paths, rcache hit rate, allocation mode (requires --pid) | — |
+| `-msprof` | 开关 | sample AI Core pipe utilisation via msprof system profiling (sample-based; attaches to a running device, no restart) | — |
 | `-msprof-container` | string | docker container that holds the CANN toolkit (msprof runs inside it); empty runs msprof on the host | — |
 | `-msprof-devices` | string | comma separated device ids for msprof (empty = 0..7) | — |
 | `-msprof-interval` | duration | msprof sampling interval (minimum 30s) | 1m0s |
@@ -378,7 +379,7 @@ cann-ebpf diagnose --input runs/ebpf-x --json
 |---|---|---|---|
 | `-batch-id` | string | only spans with this batch_id | — |
 | `-device-container-id` | string | container id used to translate device pid/tid to host ids | — |
-| `-device-tolerance` | duration | max host/device API start skew for the M3 join | 100µs |
+| `-device-tolerance` | duration | max host/device API start skew for the M3 join | 100碌s |
 | `-end-ns` | int | window end in monotonic ns | — |
 | `-futex-ratio` | float | futex/wall threshold for host_lock_contention | 0.3 |
 | `-hbm-free-pct` | float | HBM free percentage threshold for hbm_pressure | 5 |
@@ -425,7 +426,7 @@ cann-ebpf report --input runs/x --groups device,driver --format html,md --out r.
 | `-max-series` | int | maximum number of metric series embedded in the report | 1024 |
 | `-max-spans` | int | maximum scatter points embedded in the HTML; 0 keeps all spans | 20000 |
 | `-metrics` | string | metrics.jsonl path or metrics run directory (optional) | — |
-| `-min-duration` | duration | minimum span duration shown on the timeline | 50µs |
+| `-min-duration` | duration | minimum span duration shown on the timeline | 50碌s |
 | `-msprof-dur-unit` | string | unit of the trace dur field: ns, us or ms (msprof task durations are us) | "us" |
 | `-msprof-tokens` | int | generated tokens covered by --msprof-trace; enables per-token columns | — |
 | `-msprof-trace` | string | msprof Chrome-trace JSON (mindstudio_profiler_output/msprof_*.json or its parent dir) to add op-level charts | — |
@@ -443,6 +444,30 @@ cann-ebpf report --input runs/x --groups device,driver --format html,md --out r.
 | `-title` | string | report title | — |
 | `-top` | int | maximum number of functions in the TopN chart | 15 |
 | `-topology-root-service` | string | optional observed root service for topology | — |
+
+### chapters
+
+**一个命令出每个分类的单独报告 + index.html**
+
+```bash
+cann-ebpf chapters --input runs/x --metrics runs/x/metrics.jsonl --out runs/x/chapters
+```
+
+| 参数 | 类型 | 说明 | 默认 |
+|---|---|---|---|
+| `-browser` | string | browser executable for --images (default: auto-detect) | — |
+| `-format` | string | output formats per chapter: html, md or html,md | "html,md" |
+| `-groups` | string | limit to these categories (comma separated; default all) | — |
+| `-images` | 开关 | also render a PNG per chapter (needs a browser) | — |
+| `-input` | string | run directory or spans.jsonl path | — |
+| `-max-series` | int | maximum number of metric series embedded per chapter | 1024 |
+| `-metrics` | string | metrics.jsonl path or metrics run directory (optional) | — |
+| `-min-duration` | duration | minimum span duration shown on the timeline | 50碌s |
+| `-out` | string | output directory | <input>/chapters |
+| `-slow-threshold` | duration | slow span threshold used by the CDF, heatmap and evidence counters | 1ms |
+| `-stacks` | string | stacks run directory or stacks.folded path (optional) | — |
+| `-title` | string | report title | — |
+| `-top` | int | maximum number of functions in the TopN chart | 15 |
 
 ### ops
 

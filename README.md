@@ -446,13 +446,20 @@ cann-ebpf report --input runs/<run> --metrics runs/<run>/metrics.jsonl \
 cann-ebpf report --input runs/<run> --metrics runs/<run>/metrics.jsonl \
   --groups device,driver --out device-driver.html
 
-# 4) 批量导出：一类一个文件 + index.html
+# 4) 批量导出：一条命令，每个分类一份报告 + index.html
+cann-ebpf chapters --input runs/<run> --metrics runs/<run>/metrics.jsonl \
+  --stacks runs/<run>/stacks --out runs/<run>/chapters
+
+#    等价写法（chapters 就是它的封装）
 cann-ebpf report --input runs/<run> --metrics runs/<run>/metrics.jsonl \
   --stacks runs/<run>/stacks --split runs/<run>/chapters
 
 # 5) 全量导出（不带 --groups / --split 时的默认行为）
 cann-ebpf report --input runs/<run> --out report.html
 ```
+
+`chapters` 的默认输出是每类一份 `html` + 一份 `md`，外加 `index.html` 目录页；没有数据的类别
+（例如没给 `--msprof-trace` 时的 `ops`）会明确跳过并打印原因，不生成空册。
 
 **输出格式**：`--format html`（默认）、`--format md`、`--format html,md`。Markdown 版是纯文本 + 表格，
 可以直接贴进工单或 PR。

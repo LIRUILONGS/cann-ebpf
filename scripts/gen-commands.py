@@ -1,10 +1,36 @@
 #!/usr/bin/env python3
 import json
 
+import re
+import subprocess
 import sys
 
-FLAGS = sys.argv[1] if len(sys.argv) > 1 else ".analysis/flags.json"
-flags = json.load(open(FLAGS, encoding="utf-8"))
+# Two ways to get the flag tables:
+#   python3 scripts/gen-commands.py --bin ./cann-ebpf     # runs <cmd> -h
+#   python3 scripts/gen-commands.py .analysis/flags.json  # pre-parsed dump
+if len(sys.argv) >= 3 and sys.argv[1] == "--bin":
+    BIN = sys.argv[2]
+    names = ["validate", "preflight", "discover", "attach", "attach-tracefs", "trace",
+             "diagnose", "metrics", "sample", "analytics", "compare", "stacks",
+             "baseline", "report", "chapters", "report-once", "pids", "ops", "version"]
+    flags = {}
+    for name in names:
+        out = subprocess.run([BIN, name, "-h"], capture_output=True, text=True)
+        text = out.stdout + out.stderr
+        rows = re.findall(r"^\s+-([a-z0-9-]+)(?:\s+(\w+))?\s*\n\s+(.+)$", text, flags=re.M)
+        entries = []
+        for f, t, d in rows:
+            d = d.strip()
+            default = ""
+            m = re.search(r"\(default ([^)]*)\)$", d)
+            if m:
+                default = m.group(1)
+                d = d[:m.start()].strip()
+            entries.append({"name": f, "type": t, "desc": d, "default": default})
+        flags[name] = entries
+else:
+    FLAGS = sys.argv[1] if len(sys.argv) > 1 else ".analysis/flags.json"
+    flags = json.load(open(FLAGS, encoding="utf-8"))
 flags["validate"] = [
     {"name": "config", "type": "string", "desc": "config or profile path", "default": ""},
     {"name": "json", "type": "", "desc": "json output", "default": ""},
@@ -25,6 +51,7 @@ META = {
     "analytics": ("对 metrics 做聚合分析，可 csv/json、可按维度分组", "cann-ebpf analytics --input runs/x --group-by lane,handler --format csv", "自己算 P95/分维度账"),
     "stacks": ("按频率采目标进程的内核栈，产出火焰图数据", "cann-ebpf stacks --pid auto --duration 30s --freq 99 --out runs/stacks-x", "看 CPU 卡在内核哪条路径"),
     "baseline": ("扫机器静态清单，出 JSON/MD/HTML（含整机拓扑）", "cann-ebpf baseline --format json,md,html --out baseline --dmi", "换机、扩容、报障时先跑"),
+    "chapters": ("一个命令出每个分类的单独报告 + index.html", "cann-ebpf chapters --input runs/x --metrics runs/x/metrics.jsonl --out runs/x/chapters", "要分册给人看时用"),
     "report": ("由已有 run 生成单文件 HTML / Markdown，可按类别导出", "cann-ebpf report --input runs/x --groups device,driver --format html,md --out r.html", "不重新采集，只重新呈现"),
     "report-once": ("发现 + 采集 + 出报告一条龙", "cann-ebpf report-once --pid auto --duration 10m --out runs/once-x", "新手一条命令出结果"),
     "pids": ("按 profile 找目标 PID", "cann-ebpf pids --profile vllm-ascend --json", "给 attach 的 --pid 用"),
@@ -49,7 +76,7 @@ CATEGORIES = [
         "report-once",
     ]),
     ("五、分析与呈现", "只读已有数据，不重新采集", [
-        "diagnose", "report", "ops", "trace", "analytics", "compare", "metrics",
+        "diagnose", "report", "chapters", "ops", "trace", "analytics", "compare", "metrics",
     ]),
 ]
 ORDER = [c for _, _, names in CATEGORIES for c in names]
