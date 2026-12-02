@@ -314,11 +314,13 @@ cann-ebpf sample --out runs/metrics --duration 10m --interval 5s \
   （报 `dcmi_probe not found in PATH`），所以上面的全量命令没有包含它；装了再加。
 - **`ops` 吃 msprof 的 trace**（`mindstudio_profiler_output/msprof_*.json`，顶层数组，
   键序 `name,pid,tid,ts`，`ts` 为字符串，时长在 `dur`，单位靠 `--dur-unit us`）。
-  trace 里混着 `ph":"M"` 元数据与 `ph":"C"` 计数器，这些会被跳过并计数，不算任务事件：
+  trace 里混着 `ph":"M"` 元数据与 `ph":"C"` 计数器，会被跳过并计数：
   ```bash
   cann-ebpf ops --dur-unit us --tokens 128 --html ops.html msprof_*.json
   # trace: 1 file(s), events: 129365, window: 0.214s, skipped: 32312 metadata/counter records
   ```
+  算子级数据**不能实时采**（msprof 不支持动态挂载，必须接管启动），完整操作手册见
+  [docs/MSPROF-COLLECT.md](docs/MSPROF-COLLECT.md)。
 
 实测产物量级（20 秒采集，8 卡在跑推理）：`spans.jsonl` 28 MB / 46,413 条，
 `metrics.jsonl` 22.7 MB / 1,024 条序列，HTML 6.7 MB，Markdown 111 KB。
@@ -971,6 +973,7 @@ chmod +x cann-ebpf-linux-arm64
 - [docs/STACKS-FLAMEGRAPH.md](docs/STACKS-FLAMEGRAPH.md)：内核栈火焰图采集与报告
 - [docs/DIAGNOSE.md](docs/DIAGNOSE.md)：诊断输出说明
 - [docs/METRICS-CATALOG.md](docs/METRICS-CATALOG.md)：指标目录
+- [docs/MSPROF-COLLECT.md](docs/MSPROF-COLLECT.md)：算子级数据怎么用 msprof 采一次（接管启动、导出、`ops` 出报告）
 - [docs/COMMANDS.md](docs/COMMANDS.md)：全部 18 个命令，按「机器 → 检查 → 采集 → 一条龙 → 分析」分五组（由二进制 `-h` 生成）
 - [docs/OBSERVATION-CATEGORIES.md](docs/OBSERVATION-CATEGORIES.md)：观测分类与按类别导出
 

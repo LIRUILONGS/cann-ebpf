@@ -52,7 +52,7 @@
 |---|---|---|
 | [`diagnose`](#diagnose) | 对一次 run 做阈值判定，给结论 + 证据 | 报告顶部的「判定与证据」就是它 |
 | [`report`](#report) | 由已有 run 生成单文件 HTML / Markdown，可按类别导出 | 不重新采集，只重新呈现 |
-| [`ops`](#ops) | 解析 msprof op-level trace，出算子级报告 | 算子级定位 |
+| [`ops`](#ops) | 解析 msprof op-level trace，出算子级报告（采集见 docs/MSPROF-COLLECT.md） | 算子级定位，需已有 trace |
 | [`trace`](#trace) | 把 spans.jsonl 按 trace 分组打印，用于单请求追踪 | 排查单个请求的调用链 |
 | [`analytics`](#analytics) | 对 metrics 做聚合分析，可 csv/json、可按维度分组 | 自己算 P95/分维度账 |
 | [`compare`](#compare) | A/B 两次 run 对比（按速率，不按计数） | 改配置/改版本前后对比 |
@@ -412,10 +412,10 @@ cann-ebpf report --input runs/x --groups device,driver --format html,md --out r.
 
 ### ops
 
-**解析 msprof op-level trace，出算子级报告**
+**解析 msprof op-level trace，出算子级报告（采集见 docs/MSPROF-COLLECT.md）**
 
 ```bash
-cann-ebpf ops --input msprof.json --dur-unit us --tokens 128 --html ops.html
+cann-ebpf ops --dur-unit us --tokens 128 --html ops.html msprof_*.json
 ```
 
 | 参数 | 类型 | 说明 | 默认 |
