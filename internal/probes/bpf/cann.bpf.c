@@ -557,5 +557,7 @@ CANN_PROBE(41, rtModelExecute)
 CANN_PROBE(42, rtEventSynchronize)
 CANN_PROBE(43, rtStreamSynchronize)
 CANN_PROBE(44, aclrtMemsetAsync)
+CANN_PROBE(45, rtsEventSynchronize)
+CANN_PROBE(46, rtsStreamSynchronize)
 
 char _license[] SEC("license") = "GPL";

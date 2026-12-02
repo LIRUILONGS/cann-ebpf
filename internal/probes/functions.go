@@ -82,6 +82,14 @@ var supportedFunctions = []Function{
 	{ID: 42, Name: "rtEventSynchronize", Category: "sync", ProbeGroup: probeGroupSyncWait},
 	{ID: 43, Name: "rtStreamSynchronize", Category: "sync", ProbeGroup: probeGroupSyncWait},
 	{ID: 44, Name: "aclrtMemsetAsync", Category: "memory", ProbeGroup: probeGroupSyncWait},
+	// The lts/rts variants are separate exports of the same semantics and which
+	// one a given workload calls depends on the runtime path it takes: the
+	// 3-concurrency profiling run waited in Runtime@EventSynchronize while the
+	// live production traffic only ever called aclrtSynchronizeStreamWithTimeout
+	// and neither rt* nor rts* (verified with bpftrace). Probing the whole family
+	// avoids "the probe is attached but the workload uses a sibling symbol".
+	{ID: 45, Name: "rtsEventSynchronize", Category: "sync", ProbeGroup: probeGroupSyncWait},
+	{ID: 46, Name: "rtsStreamSynchronize", Category: "sync", ProbeGroup: probeGroupSyncWait},
 }
 
 func SupportedFunctions() []Function {

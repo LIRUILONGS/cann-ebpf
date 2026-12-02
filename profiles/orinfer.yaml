@@ -40,6 +40,8 @@ spec:
         # 的调用在 libruntime.so。
         - rtEventSynchronize
         - rtStreamSynchronize
+        - rtsEventSynchronize
+        - rtsStreamSynchronize
       # H2：event 依赖/轮询。
       event:
         - aclrtRecordEvent
