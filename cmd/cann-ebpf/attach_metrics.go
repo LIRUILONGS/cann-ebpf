@@ -85,13 +85,17 @@ func buildAttachMetricSources(config attachMetricsConfig) ([]metrics.Source, []s
 	if useDCMI || useDCMIExt {
 		probe, ok := metrics.ResolveDCMIProbe()
 		if !ok {
-			return nil, warnings, fmt.Errorf("dcmi_probe not found in PATH (set CANN_DCMI_PROBE)")
-		}
-		if useDCMI {
-			sources = append(sources, metrics.NewDCMISource(probe, config.Interval, 2*time.Second))
-		}
-		if useDCMIExt {
-			sources = append(sources, metrics.NewDCMISourceExtended(probe, config.DCMIExtInterval, 10*time.Second))
+			// Missing helper degrades: the rest of the capture is still worth
+			// having, and aborting here would throw away every other source
+			// because one optional binary is absent.
+			warnings = append(warnings, "dcmi_probe not found: DCMI metrics skipped (set CANN_DCMI_PROBE to enable)")
+		} else {
+			if useDCMI {
+				sources = append(sources, metrics.NewDCMISource(probe, config.Interval, 2*time.Second))
+			}
+			if useDCMIExt {
+				sources = append(sources, metrics.NewDCMISourceExtended(probe, config.DCMIExtInterval, 10*time.Second))
+			}
 		}
 	}
 	if useNPUSmi || config.HCCS {

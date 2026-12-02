@@ -24,7 +24,39 @@ func LoadProfile(path string) (*LoadedProfile, []string, error) {
 	return &LoadedProfile{Name: doc.Metadata.Name, Path: path, Doc: doc}, warnings, nil
 }
 
+// profilesSearchPath is where an installed binary looks for the bundled
+// profiles when the caller did not point at a directory. Installing only the
+// binary used to leave every profile-based command unusable from any cwd.
+var profilesSearchPath = []string{
+	"profiles",
+	"/opt/cann-ebpf/profiles",
+	"/etc/cann-ebpf/profiles",
+	"/usr/local/share/cann-ebpf/profiles",
+}
+
+// resolveProfilesDir returns dir when it exists, otherwise the first bundled
+// location that does. An explicitly configured directory that is missing is
+// returned unchanged so the caller reports the path it asked for.
+func resolveProfilesDir(dir string) string {
+	if dir == "" {
+		dir = "profiles"
+	}
+	if info, err := os.Stat(dir); err == nil && info.IsDir() {
+		return dir
+	}
+	if dir != "profiles" {
+		return dir
+	}
+	for _, candidate := range profilesSearchPath[1:] {
+		if info, err := os.Stat(candidate); err == nil && info.IsDir() {
+			return candidate
+		}
+	}
+	return dir
+}
+
 func LoadProfileByName(dir, name string) (*LoadedProfile, []string, error) {
+	dir = resolveProfilesDir(dir)
 	if strings.ContainsAny(name, `/\\`) || strings.HasSuffix(name, ".yaml") || strings.HasSuffix(name, ".yml") {
 		return LoadProfile(name)
 	}
@@ -32,6 +64,7 @@ func LoadProfileByName(dir, name string) (*LoadedProfile, []string, error) {
 }
 
 func LoadAllProfiles(dir string) ([]*LoadedProfile, []string, error) {
+	dir = resolveProfilesDir(dir)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, nil, err

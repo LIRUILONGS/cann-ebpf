@@ -36,6 +36,11 @@ const defaultChunkSize = 32 << 20
 var (
 	traceRecordRE = regexp.MustCompile(`^\{\s*"name"\s*:\s*"([^"]{1,120})"\s*,\s*"pid"\s*:\s*(-?\d+)\s*,\s*"tid"\s*:\s*(-?\d+)\s*,\s*"ts"\s*:\s*"([\d.]+)"`)
 	durRE         = regexp.MustCompile(`"dur"\s*:\s*([\d.]+)`)
+	// Chrome allows a numeric ts as well as msprof's quoted string.
+	// phRE reads the Chrome phase tag: "X" is a duration event, everything else
+	// (metadata "M", counter "C", instant "i" ...) is not something ops sums.
+	phRE                   = regexp.MustCompile(`"ph"\s*:\s*"([A-Za-z])"`)
+	traceRecordNumericTsRE = regexp.MustCompile(`^\{\s*"name"\s*:\s*"([^"]{1,120})"\s*,\s*"pid"\s*:\s*(-?\d+)\s*,\s*"tid"\s*:\s*(-?\d+)\s*,\s*"ts"\s*:\s*([\d.]+)`)
 )
 
 // Event is one Chrome trace array element reduced to the fields we aggregate.
@@ -79,14 +84,18 @@ type ThreadRow struct {
 
 // Result is the machine-readable output (`--json`).
 type Result struct {
-	Schema      string      `json:"schema"`
-	Files       []string    `json:"files"`
-	Tokens      int64       `json:"tokens"`
-	TotalEvents int64       `json:"total_events"`
-	WindowNS    float64     `json:"window_ns"`
-	WindowS     float64     `json:"window_s"`
-	ByName      []NameRow   `json:"by_name"`
-	ByThread    []ThreadRow `json:"by_thread"`
+	Schema      string   `json:"schema"`
+	Files       []string `json:"files"`
+	Tokens      int64    `json:"tokens"`
+	TotalEvents int64    `json:"total_events"`
+	// SkippedRecords counts records that are valid Chrome trace entries but not
+	// task events (msprof emits "ph":"M" metadata and "ph":"C" counters). They
+	// are skipped, not treated as errors, because a real trace is full of them.
+	SkippedRecords int64       `json:"skipped_records"`
+	WindowNS       float64     `json:"window_ns"`
+	WindowS        float64     `json:"window_s"`
+	ByName         []NameRow   `json:"by_name"`
+	ByThread       []ThreadRow `json:"by_thread"`
 }
 
 // ResolveFiles turns a path into the concrete trace files to read. A directory
@@ -126,7 +135,7 @@ func ParseFile(path string) ([]Event, error) {
 	defer f.Close()
 	var events []Event
 	intern := map[string]string{}
-	if err := parseReader(f, defaultChunkSize, func(e Event) error {
+	if _, err := parseReader(f, defaultChunkSize, func(e Event) error {
 		if interned, ok := intern[e.Name]; ok {
 			e.Name = interned
 		} else {
@@ -153,7 +162,8 @@ func ParsePathResult(path string, tokens int64) (Result, error) {
 		if err != nil {
 			return Result{}, err
 		}
-		err = parseReader(f, defaultChunkSize, func(e Event) error {
+		var skipped int64
+		skipped, err = parseReader(f, defaultChunkSize, func(e Event) error {
 			agg.add(e)
 			return nil
 		})
@@ -161,6 +171,7 @@ func ParsePathResult(path string, tokens int64) (Result, error) {
 		if err != nil {
 			return Result{}, fmt.Errorf("%s: %w", file, err)
 		}
+		agg.addSkipped(skipped)
 	}
 	return agg.result(), nil
 }
@@ -177,7 +188,7 @@ func Aggregate(events []Event, tokens int64, files []string) Result {
 // parseReader is the streaming core. It scans a JSON array of objects, hands
 // each complete top-level element to emit, and carries the tail of an element
 // that straddles a chunk boundary into the next read.
-func parseReader(r io.Reader, chunkSize int, emit func(Event) error) error {
+func parseReader(r io.Reader, chunkSize int, emit func(Event) error) (int64, error) {
 	if chunkSize <= 0 {
 		chunkSize = defaultChunkSize
 	}
@@ -189,6 +200,7 @@ func parseReader(r io.Reader, chunkSize int, emit func(Event) error) error {
 	escaped := false
 	elemStart := -1
 	recordIndex := 0
+	skippedRecords := int64(0)
 
 	for {
 		n, readErr := r.Read(buf)
@@ -206,7 +218,7 @@ func parseReader(r io.Reader, chunkSize int, emit func(Event) error) error {
 						continue
 					}
 					if c != '[' {
-						return fmt.Errorf("not a Chrome trace array: first non-space byte is %q (expected '[')", string(c))
+						return skippedRecords, fmt.Errorf("not a Chrome trace array: first non-space byte is %q (expected '[')", string(c))
 					}
 					started = true
 					i++
@@ -225,7 +237,7 @@ func parseReader(r io.Reader, chunkSize int, emit func(Event) error) error {
 						i++
 						continue
 					default:
-						return fmt.Errorf("unexpected byte %q between trace records at record %d", string(c), recordIndex)
+						return skippedRecords, fmt.Errorf("unexpected byte %q between trace records at record %d", string(c), recordIndex)
 					}
 				}
 				if inString {
@@ -248,12 +260,23 @@ func parseReader(r io.Reader, chunkSize int, emit func(Event) error) error {
 				case '}', ']':
 					depth--
 					if depth == 0 {
-						event, err := decodeRecord(data[elemStart:i+1], recordIndex)
+						event, skipped, err := decodeRecord(data[elemStart:i+1], recordIndex)
 						if err != nil {
-							return err
+							return skippedRecords, err
+						}
+						if skipped {
+							skippedRecords++
+							recordIndex++
+							elemStart = -1
+							// The record is consumed: advance past its closing byte
+							// and reset depth, otherwise the loop re-reads '}' and
+							// reports "unexpected byte" .
+							depth = 0
+							i++
+							continue
 						}
 						if err := emit(event); err != nil {
-							return err
+							return skippedRecords, err
 						}
 						recordIndex++
 						elemStart = -1
@@ -278,35 +301,49 @@ func parseReader(r io.Reader, chunkSize int, emit func(Event) error) error {
 			break
 		}
 		if readErr != nil {
-			return readErr
+			return skippedRecords, readErr
 		}
 	}
 
 	if !started {
-		return fmt.Errorf("not a Chrome trace array: file is empty")
+		return skippedRecords, fmt.Errorf("not a Chrome trace array: file is empty")
 	}
 	if len(carry) > 0 {
-		return fmt.Errorf("unterminated trace record %d at end of file", recordIndex)
+		return skippedRecords, fmt.Errorf("unterminated trace record %d at end of file", recordIndex)
 	}
-	return nil
+	return skippedRecords, nil
 }
 
-func decodeRecord(elem []byte, index int) (Event, error) {
+func decodeRecord(elem []byte, index int) (Event, bool, error) {
 	m := traceRecordRE.FindSubmatch(elem)
 	if m == nil {
-		return Event{}, fmt.Errorf("record %d is not a Chrome trace event: %s", index, snippet(elem))
+		m = traceRecordNumericTsRE.FindSubmatch(elem)
+	}
+	if m == nil {
+		// A metadata ("ph":"M") or counter ("ph":"C") record has no ts/dur and is
+		// not something ops aggregates. msprof interleaves them with the task
+		// events, so skipping is the only behaviour that can parse a real trace.
+		if bytes.Contains(elem, []byte(`"ph"`)) {
+			return Event{}, true, nil
+		}
+		return Event{}, false, fmt.Errorf("record %d is not a Chrome trace event: %s", index, snippet(elem))
 	}
 	pid, err := strconv.ParseInt(string(m[2]), 10, 64)
 	if err != nil {
-		return Event{}, fmt.Errorf("record %d: bad pid %q: %w", index, m[2], err)
+		return Event{}, false, fmt.Errorf("record %d: bad pid %q: %w", index, m[2], err)
 	}
 	tid, err := strconv.ParseInt(string(m[3]), 10, 64)
 	if err != nil {
-		return Event{}, fmt.Errorf("record %d: bad tid %q: %w", index, m[3], err)
+		return Event{}, false, fmt.Errorf("record %d: bad tid %q: %w", index, m[3], err)
 	}
 	ts, err := strconv.ParseFloat(string(m[4]), 64)
 	if err != nil {
-		return Event{}, fmt.Errorf("record %d: bad ts %q: %w", index, m[4], err)
+		return Event{}, false, fmt.Errorf("record %d: bad ts %q: %w", index, m[4], err)
+	}
+	// A counter ("ph":"C") carries a ts but no duration; summing it as a task
+	// would invent 0 ms work and inflate the call count.
+	if pm := phRE.FindSubmatch(elem); pm != nil && string(pm[1]) != "X" {
+		return Event{}, true, nil
 	}
 	// The top-level "dur" comes after "ph" and before "args"; trim args so a
 	// nested "dur" key can never be mistaken for the event duration.
@@ -318,10 +355,10 @@ func decodeRecord(elem []byte, index int) (Event, error) {
 	if dm := durRE.FindSubmatch(rest); dm != nil {
 		dur, err = strconv.ParseFloat(string(dm[1]), 64)
 		if err != nil {
-			return Event{}, fmt.Errorf("record %d: bad dur %q: %w", index, dm[1], err)
+			return Event{}, false, fmt.Errorf("record %d: bad dur %q: %w", index, dm[1], err)
 		}
 	}
-	return Event{Name: string(m[1]), PID: pid, TID: tid, TsNS: ts, DurNS: dur * DurUnitNS}, nil
+	return Event{Name: string(m[1]), PID: pid, TID: tid, TsNS: ts, DurNS: dur * DurUnitNS}, false, nil
 }
 
 func isSpace(c byte) bool {
@@ -359,16 +396,17 @@ type threadAgg struct {
 }
 
 type aggregator struct {
-	files  []string
-	tokens int64
-	total  int64
-	has    bool
-	minTs  float64
-	maxEnd float64
-	names  map[string]*nameAgg
-	order  []string // first-seen order, stabilises ties
-	thread map[threadKey]*threadAgg
-	intern map[string]string
+	skipped int64
+	files   []string
+	tokens  int64
+	total   int64
+	has     bool
+	minTs   float64
+	maxEnd  float64
+	names   map[string]*nameAgg
+	order   []string // first-seen order, stabilises ties
+	thread  map[threadKey]*threadAgg
+	intern  map[string]string
 }
 
 func newAggregator(tokens int64, files []string) *aggregator {
@@ -380,6 +418,9 @@ func newAggregator(tokens int64, files []string) *aggregator {
 		intern: map[string]string{},
 	}
 }
+
+// addSkipped records trace entries that were valid but not task events.
+func (a *aggregator) addSkipped(n int64) { a.skipped += n }
 
 func (a *aggregator) add(e Event) {
 	if interned, ok := a.intern[e.Name]; ok {
@@ -433,12 +474,13 @@ func (a *aggregator) result() Result {
 	}
 
 	res := Result{
-		Schema:      "cann.ops.v1",
-		Files:       a.files,
-		Tokens:      a.tokens,
-		TotalEvents: a.total,
-		WindowNS:    window,
-		WindowS:     windowS,
+		Schema:         "cann.ops.v1",
+		Files:          a.files,
+		Tokens:         a.tokens,
+		TotalEvents:    a.total,
+		SkippedRecords: a.skipped,
+		WindowNS:       window,
+		WindowS:        windowS,
 	}
 	for _, name := range a.order {
 		agg := a.names[name]
@@ -541,6 +583,9 @@ func (r *Result) Limit(n int) {
 // WriteText renders the default human table.
 func WriteText(w io.Writer, r Result) {
 	fmt.Fprintf(w, "trace: %d file(s), events: %d, window: %.6fs", len(r.Files), r.TotalEvents, r.WindowS)
+	if r.SkippedRecords > 0 {
+		fmt.Fprintf(w, ", skipped: %d metadata/counter records", r.SkippedRecords)
+	}
 	if r.Tokens > 0 {
 		fmt.Fprintf(w, ", tokens: %d", r.Tokens)
 	}

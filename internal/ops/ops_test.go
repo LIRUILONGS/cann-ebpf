@@ -146,7 +146,7 @@ func TestParseReaderChunkBoundaries(t *testing.T) {
 	}
 	for _, chunkSize := range []int{1, 2, 3, 5, 7, 13, 31, 64} {
 		var got []Event
-		err := parseReader(strings.NewReader(syntheticTrace), chunkSize, func(e Event) error {
+		_, err := parseReader(strings.NewReader(syntheticTrace), chunkSize, func(e Event) error {
 			got = append(got, e)
 			return nil
 		})
@@ -193,7 +193,7 @@ func TestParseReaderRejectsNonTrace(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := parseReader(strings.NewReader(tc.input), 5, func(Event) error { return nil })
+			_, err := parseReader(strings.NewReader(tc.input), 5, func(Event) error { return nil })
 			if err == nil {
 				t.Fatal("expected an error")
 			}
@@ -254,5 +254,47 @@ func TestResolveFilesAcceptsProfilerDir(t *testing.T) {
 	}
 	if len(files) != 1 || files[0] != trace {
 		t.Fatalf("files = %v", files)
+	}
+}
+
+// TestParseFileSkipsMetadataRecords pins the real msprof shape: metadata
+// ("ph":"M") and counter ("ph":"C") records are interleaved with task events and
+// must be skipped, not treated as parse errors.
+func TestParseFileSkipsMetadataRecords(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "msprof_meta.json")
+	body := `[
+{"name":"AI Core Freq","pid":1,"tid":0,"ts":"1000.000","ph":"C","args":{"MHz":1800}},
+{"name":"process_name","pid":1,"tid":0,"ph":"M","args":{"name":"AI Core Freq"}},
+{"name":"MatMulV2","pid":1,"tid":7,"ts":"2000.000","ph":"X","dur":120.5},
+{"name":"thread_name","pid":1,"tid":7,"ph":"M","args":{"name":"worker"}},
+{"name":"MemcpyAsync","pid":1,"tid":8,"ts":"3000.000","ph":"X","dur":80.0}
+]`
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	events, err := ParseFile(path)
+	if err != nil {
+		t.Fatalf("metadata records must not fail the parse: %v", err)
+	}
+	if len(events) != 2 {
+		t.Fatalf("task events = %d, want 2 (metadata skipped)", len(events))
+	}
+	if events[0].Name != "MatMulV2" || events[1].Name != "MemcpyAsync" {
+		t.Errorf("unexpected events: %+v", events)
+	}
+
+	// The streaming path must agree with the in-memory one, and report the skips.
+	res, err := ParsePathResult(path, 0)
+	if err != nil {
+		t.Fatalf("streaming parse: %v", err)
+	}
+	if res.TotalEvents != 2 {
+		t.Errorf("streamed events = %d, want 2", res.TotalEvents)
+	}
+	// Two metadata records plus one counter: all valid trace entries, none of
+	// them a task event.
+	if res.SkippedRecords != 3 {
+		t.Errorf("skipped = %d, want 3", res.SkippedRecords)
 	}
 }

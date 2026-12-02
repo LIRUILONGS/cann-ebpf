@@ -148,21 +148,38 @@ $env:GOARCH = "arm64"
 go build -buildvcs=false -trimpath -o dist/cann-ebpf-linux-arm64 ./cmd/cann-ebpf
 ```
 
+### 2. 安装（装一次，之后直接用 `cann-ebpf`）
+
+只把二进制拷过去是不够的：`--profiles-dir` 默认是 `profiles`，装到 `/usr/local/bin`
+后其它目录下找不到 profile 会报错。把二进制和 profiles 一起装上：
+
+```bash
+install -m 0755 cann-ebpf-linux-arm64 /usr/local/bin/cann-ebpf
+mkdir -p /opt/cann-ebpf/profiles
+cp profiles/*.yaml /opt/cann-ebpf/profiles/
+
+cann-ebpf version
+cann-ebpf pids --profile orinfer --json     # 在任意目录都能跑
+```
+
+二进制会依次在 `./profiles`、`/opt/cann-ebpf/profiles`、`/etc/cann-ebpf/profiles`、
+`/usr/local/share/cann-ebpf/profiles` 找 profile，所以 `cann-ebpf` 不必待在某个目录里。
+
 目标机需要 root 或对应 CAP/内核选项，具体见 [docs/USAGE.md](docs/USAGE.md)。
 
-### 2. 环境检查
+### 3. 环境检查
 
 ```bash
 ./cann-ebpf-linux-arm64 preflight
 ```
 
-### 3. 发现目标
+### 4. 发现目标
 
 ```bash
 ./cann-ebpf-linux-arm64 discover --profile vllm-ascend --profiles-dir profiles --dry-run
 ```
 
-### 4. 采 host span + 指标
+### 5. 采 host span + 指标
 
 ```bash
 OUT="runs/ebpf-$(date -u +%Y%m%dT%H%M%SZ)"
@@ -178,7 +195,7 @@ OUT="runs/ebpf-$(date -u +%Y%m%dT%H%M%SZ)"
   --output "$OUT"
 ```
 
-### 5. 生成报告
+### 6. 生成报告
 
 ```bash
 ./cann-ebpf-linux-arm64 report \
@@ -295,10 +312,12 @@ cann-ebpf sample --out runs/metrics --duration 10m --interval 5s \
   所以要么 `--profile orinfer`，要么直接给 PID。
 - **`--metrics-dcmi-ext` / `--dcmi-ext` 需要 `dcmi_probe`**。机器上没有时加了这个参数会**中止采集**
   （报 `dcmi_probe not found in PATH`），所以上面的全量命令没有包含它；装了再加。
-- **`ops` 需要 msprof trace**（CANN toolkit 自带）。没有 toolkit 的机器只能拿现成 trace 解析，
-  格式是顶层数组、键序 `name,pid,tid,ts`、`ts` 为字符串、时长在 `dur`：
+- **`ops` 吃 msprof 的 trace**（`mindstudio_profiler_output/msprof_*.json`，顶层数组，
+  键序 `name,pid,tid,ts`，`ts` 为字符串，时长在 `dur`，单位靠 `--dur-unit us`）。
+  trace 里混着 `ph":"M"` 元数据与 `ph":"C"` 计数器，这些会被跳过并计数，不算任务事件：
   ```bash
   cann-ebpf ops --dur-unit us --tokens 128 --html ops.html msprof_*.json
+  # trace: 1 file(s), events: 129365, window: 0.214s, skipped: 32312 metadata/counter records
   ```
 
 实测产物量级（20 秒采集，8 卡在跑推理）：`spans.jsonl` 28 MB / 46,413 条，

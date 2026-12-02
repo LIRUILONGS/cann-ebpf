@@ -270,7 +270,11 @@ func buildSampleSources(config *sampleConfig) ([]metrics.Source, error) {
 		var ok bool
 		probe, ok = metrics.ResolveDCMIProbe()
 		if !ok {
-			return nil, fmt.Errorf("dcmi_probe not found in PATH (set CANN_DCMI_PROBE)")
+			// One missing optional helper must not abort a capture that asked for
+			// many sources; drop DCMI and say so.
+			fmt.Fprintln(os.Stderr, "sample: dcmi_probe not found: DCMI metrics skipped (set CANN_DCMI_PROBE to enable)")
+			useDCMI = false
+			useDCMIExt = false
 		}
 	}
 	if useNPUSMI || config.NPUSMIExt || config.HCCS {
