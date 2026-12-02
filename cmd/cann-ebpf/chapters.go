@@ -21,7 +21,7 @@ func cmdChapters(args []string) int {
 	metricsPath := fs.String("metrics", "", "metrics.jsonl path or metrics run directory (optional)")
 	stacksPath := fs.String("stacks", "", "stacks run directory or stacks.folded path (optional)")
 	outDir := fs.String("out", "", "output directory (default <input>/chapters)")
-	format := fs.String("format", "html,md", "output formats per chapter: html, md or html,md")
+	format := fs.String("format", "html,md", "output formats per chapter: html, md, pdf or a combination")
 	images := fs.Bool("images", false, "also render a PNG per chapter (needs a browser)")
 	browser := fs.String("browser", "", "browser executable for --images (default: auto-detect)")
 	groups := fs.String("groups", "", "limit to these categories (comma separated; default all)")

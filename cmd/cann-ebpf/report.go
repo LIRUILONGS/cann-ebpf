@@ -40,7 +40,7 @@ func cmdReport(args []string) int {
 	groupsFlag := fs.String("groups", "", "only export these categories, comma separated (see --list-groups)")
 	listGroupsFlag := fs.Bool("list-groups", false, "print the export categories and exit")
 	splitDir := fs.String("split", "", "write one file per category into this directory, plus index.html")
-	formatFlag := fs.String("format", "html", "report output formats: html, md or html,md")
+	formatFlag := fs.String("format", "html", "report output formats: html, md, pdf or a combination")
 	imagesFlag := fs.Bool("images", false, "also render a PNG of each exported document (needs a browser; used by the Markdown export)")
 	browserFlag := fs.String("browser", "", "browser executable for --images (default: auto-detect Chrome/Chromium/Edge)")
 	groupsFormat := fs.String("groups-format", "md", "format of --list-groups output: md, json or csv")

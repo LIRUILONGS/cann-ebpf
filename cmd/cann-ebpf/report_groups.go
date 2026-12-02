@@ -54,9 +54,9 @@ func parseFormats(csv string) ([]string, error) {
 			continue
 		}
 		switch f {
-		case "html", "md":
+		case "html", "md", "pdf":
 		default:
-			return nil, fmt.Errorf("unknown format %q (want html, md or html,md)", f)
+			return nil, fmt.Errorf("unknown format %q (want html, md, pdf or a combination)", f)
 		}
 		if !seen[f] {
 			seen[f] = true
@@ -100,6 +100,29 @@ func writeOneDocument(dir, stem string, d report.Data, opts exportOptions) (writ
 		} else {
 			htmlDoc = doc
 			written = append(written, htmlPath)
+		}
+	}
+
+	// PDF is the HTML printed by a browser, so it needs the HTML bytes even when
+	// the caller asked for pdf only.
+	if hasFormat(opts.formats, "pdf") {
+		if len(htmlDoc) == 0 {
+			if doc, err := report.Render(d); err == nil {
+				htmlDoc = doc
+			}
+		}
+		if len(htmlDoc) > 0 {
+			pdfPath := filepath.Join(dir, stem+".pdf")
+			res, err := report.RenderPDF(htmlDoc, pdfPath, report.PDFOptions{BrowserPath: opts.browser})
+			switch {
+			case err != nil:
+				fmt.Fprintf(os.Stderr, "report: pdf %s: %v\n", stem, err)
+				failed = true
+			case !res.Available:
+				fmt.Fprintf(os.Stderr, "report: pdf %s: %s\n", stem, res.Reason)
+			default:
+				written = append(written, res.Path)
+			}
 		}
 	}
 

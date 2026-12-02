@@ -415,7 +415,7 @@ cann-ebpf report --input runs/x --groups device,driver --format html,md --out r.
 | `-device-container-id` | string | container id used to translate device pid/tid when pidmap.json is absent | — |
 | `-device-mode` | string | device embedding: matched or none | "matched" |
 | `-events` | string | events.jsonl with deployment/change annotations (optional) | — |
-| `-format` | string | report output formats: html, md or html,md | "html" |
+| `-format` | string | report output formats: html, md, pdf or a combination | "html" |
 | `-groups` | string | only export these categories, comma separated (see --list-groups) | — |
 | `-groups-format` | string | format of --list-groups output: md, json or csv | "md" |
 | `-groups-out` | string | write the --list-groups output to this file instead of stdout | — |
@@ -456,7 +456,7 @@ cann-ebpf chapters --input runs/x --metrics runs/x/metrics.jsonl --out runs/x/ch
 | 参数 | 类型 | 说明 | 默认 |
 |---|---|---|---|
 | `-browser` | string | browser executable for --images (default: auto-detect) | — |
-| `-format` | string | output formats per chapter: html, md or html,md | "html,md" |
+| `-format` | string | output formats per chapter: html, md, pdf or a combination | "html,md" |
 | `-groups` | string | limit to these categories (comma separated; default all) | — |
 | `-images` | 开关 | also render a PNG per chapter (needs a browser) | — |
 | `-input` | string | run directory or spans.jsonl path | — |

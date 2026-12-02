@@ -461,8 +461,12 @@ cann-ebpf report --input runs/<run> --out report.html
 `chapters` 的默认输出是每类一份 `html` + 一份 `md`，外加 `index.html` 目录页；没有数据的类别
 （例如没给 `--msprof-trace` 时的 `ops`）会明确跳过并打印原因，不生成空册。
 
-**输出格式**：`--format html`（默认）、`--format md`、`--format html,md`。Markdown 版是纯文本 + 表格，
-可以直接贴进工单或 PR。
+**输出格式**：`--format html`（默认）、`md`、`pdf`，或任意组合如 `--format html,md,pdf`。
+Markdown 是纯文本 + 表格，可以直接贴进工单或 PR；PDF 是浏览器把同一份 HTML 打印出来的，
+不需要第二套排版。
+
+PDF 同样依赖浏览器（Chrome/Chromium/Edge）。没有浏览器时**不会失败**：其它格式照常产出，
+并打印一行 `PDF 生成失败：…`；`--browser <path>` 可指定。批量打印偶发丢文件时会自动重试一次。
 
 **图怎么办**：Markdown 里先放**终端能直接显示的字符图**——指标表有 `趋势` 列（`▁` 最低、`█` 最高
 的 sparkline），函数/类别/栈帧/算子表有 `█`/`░` 占比条，等宽字体下就能看形状，不需要任何图片。
