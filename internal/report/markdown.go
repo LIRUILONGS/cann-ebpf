@@ -196,10 +196,21 @@ func writeMDHost(b *strings.Builder, d Data) {
 	if len(rows) > mdkFunctionLimit {
 		rows = rows[:mdkFunctionLimit]
 	}
-	b.WriteString("| 函数 | 类别 | 次数 | 总耗时（ms） | p50（ms） | p95（ms） | 最大（ms） |\n")
-	b.WriteString("|---|---|---:|---:|---:|---:|---:|\n")
+	maxTotal := barScale(func() []float64 {
+		vals := make([]float64, len(rows))
+		for i, f := range rows {
+			vals[i] = f.TotalMS
+		}
+		return vals
+	}())
+	b.WriteString("| 函数 | 类别 | 次数 | 总耗时（ms） | p50（ms） | p95（ms） | 最大（ms） | 耗时占比 |\n")
+	b.WriteString("|---|---|---:|---:|---:|---:|---:|---|\n")
 	for _, f := range rows {
-		fmt.Fprintf(b, "| %s | %s | %s | %s | %s | %s | %s |\n",
+		share := 0.0
+		if maxTotal > 0 {
+			share = f.TotalMS / maxTotal
+		}
+		fmt.Fprintf(b, "| %s | %s | %s | %s | %s | %s | %s | %s |\n",
 			mdkCell(f.Function),
 			mdkCell(f.Category),
 			mdkInt(f.Count),
@@ -207,6 +218,7 @@ func writeMDHost(b *strings.Builder, d Data) {
 			mdkNumber(f.P50MS),
 			mdkNumber(f.P95MS),
 			mdkNumber(f.MaxMS),
+			"`"+Bar(share, 16)+"`",
 		)
 	}
 	b.WriteString("\n")
@@ -216,14 +228,15 @@ func writeMDHost(b *strings.Builder, d Data) {
 
 	if len(d.Categories) > 0 {
 		b.WriteString("### 类别占比\n\n")
-		b.WriteString("| 类别 | 次数 | 总耗时（ms） | span 占比 |\n")
-		b.WriteString("|---|---:|---:|---:|\n")
+		b.WriteString("| 类别 | 次数 | 总耗时（ms） | span 占比 | 分布 |\n")
+		b.WriteString("|---|---:|---:|---:|---|\n")
 		for _, c := range d.Categories {
-			fmt.Fprintf(b, "| %s | %s | %s | %s%% |\n",
+			fmt.Fprintf(b, "| %s | %s | %s | %s%% | %s |\n",
 				mdkCell(c.Category),
 				mdkInt(c.Count),
 				mdkNumber(c.TotalMS),
 				mdkNumber(c.SpanPct),
+				"`"+Bar(c.SpanPct/100.0, 16)+"`",
 			)
 		}
 		b.WriteString("\n")
@@ -364,15 +377,16 @@ func writeMDStacks(b *strings.Builder, d Data) {
 		if len(rows) > mdkStackTopLimit {
 			rows = rows[:mdkStackTopLimit]
 		}
-		b.WriteString("| 栈帧 | 模块 | 采样 | self | self 占比 | 类别 |\n")
-		b.WriteString("|---|---|---:|---:|---:|---|\n")
+		b.WriteString("| 栈帧 | 模块 | 采样 | self | self 占比 | 热力 | 类别 |\n")
+		b.WriteString("|---|---|---:|---:|---:|---|---|\n")
 		for _, row := range rows {
-			fmt.Fprintf(b, "| %s | %s | %s | %s | %s%% | %s |\n",
+			fmt.Fprintf(b, "| %s | %s | %s | %s | %s%% | %s | %s |\n",
 				mdkCell(row.Name),
 				mdkCell(row.Module),
 				mdkUint(row.Samples),
 				mdkUint(row.Self),
 				mdkNumber(row.SelfPct),
+				"`"+Bar(row.SelfPct/100.0, 12)+"`",
 				mdkCell(row.Category),
 			)
 		}
@@ -380,11 +394,12 @@ func writeMDStacks(b *strings.Builder, d Data) {
 	}
 
 	if len(fg.Categories) > 0 {
-		b.WriteString("| 类别 | 采样 | 占比 |\n")
-		b.WriteString("|---|---:|---:|\n")
+		b.WriteString("| 类别 | 采样 | 占比 | 分布 |\n")
+		b.WriteString("|---|---:|---:|---|\n")
 		for _, row := range fg.Categories {
-			fmt.Fprintf(b, "| %s | %s | %s%% |\n",
-				mdkCell(row.Name), mdkUint(row.Samples), mdkNumber(row.Pct))
+			fmt.Fprintf(b, "| %s | %s | %s%% | %s |\n",
+				mdkCell(row.Name), mdkUint(row.Samples), mdkNumber(row.Pct),
+				"`"+Bar(row.Pct/100.0, 16)+"`")
 		}
 		b.WriteString("\n")
 	}
@@ -418,6 +433,7 @@ func mdkDeviceBucket(name string) int {
 }
 
 func writeMDDevice(b *strings.Builder, d Data) {
+	series := mdkSeriesByID(d.Metrics)
 	stats := mdkFilterStats(d.Metrics, func(source string) bool {
 		s := strings.ToLower(source)
 		return strings.Contains(s, "dcmi") || strings.Contains(s, "npu-smi")
@@ -436,13 +452,14 @@ func writeMDDevice(b *strings.Builder, d Data) {
 			continue
 		}
 		fmt.Fprintf(b, "### %s\n\n", mdkDeviceBucketTitles[i])
-		mdkWriteMetricTable(b, mdkSortStats(rows))
+		mdkWriteMetricTable(b, mdkSortStats(rows), series)
 	}
 }
 
 // --- 驱动层 -------------------------------------------------------------------
 
 func writeMDDriver(b *strings.Builder, d Data) {
+	series := mdkSeriesByID(d.Metrics)
 	stats := mdkFilterStats(d.Metrics, func(source string) bool {
 		return strings.Contains(strings.ToLower(source), "driver")
 	})
@@ -450,12 +467,13 @@ func writeMDDriver(b *strings.Builder, d Data) {
 		return
 	}
 	b.WriteString("## 驱动层\n\n")
-	mdkWriteMetricTable(b, mdkSortStats(stats))
+	mdkWriteMetricTable(b, mdkSortStats(stats), series)
 }
 
 // --- 内存与网络 ---------------------------------------------------------------
 
 func writeMDMemNet(b *strings.Builder, d Data) {
+	series := mdkSeriesByID(d.Metrics)
 	stats := mdkFilterStats(d.Metrics, func(source string) bool {
 		s := strings.ToLower(source)
 		return strings.Contains(s, "memnet") || strings.HasPrefix(s, "net")
@@ -464,12 +482,13 @@ func writeMDMemNet(b *strings.Builder, d Data) {
 		return
 	}
 	b.WriteString("## 内存与网络\n\n")
-	mdkWriteMetricTable(b, mdkSortStats(stats))
+	mdkWriteMetricTable(b, mdkSortStats(stats), series)
 }
 
 // --- 进程与主机 ---------------------------------------------------------------
 
 func writeMDRuntime(b *strings.Builder, d Data) {
+	series := mdkSeriesByID(d.Metrics)
 	stats := mdkFilterStats(d.Metrics, func(source string) bool {
 		s := strings.ToLower(source)
 		return strings.Contains(s, "proc") || strings.Contains(s, "system") || strings.Contains(s, "prometheus")
@@ -484,7 +503,7 @@ func writeMDRuntime(b *strings.Builder, d Data) {
 		sorted = sorted[:mdkRuntimeLimit]
 		truncated = true
 	}
-	mdkWriteMetricTable(b, sorted)
+	mdkWriteMetricTable(b, sorted, series)
 	if truncated {
 		fmt.Fprintf(b, "（仅显示前 %d 项指标）\n\n", mdkRuntimeLimit)
 	}
@@ -524,15 +543,16 @@ func writeMDOps(b *strings.Builder, d Data) {
 		rows = rows[:mdkOpsTopLimit]
 		truncated = true
 	}
-	b.WriteString("| 算子 | 次数 | 总耗时（ms） | 每秒 | 占比 |\n")
-	b.WriteString("|---|---:|---:|---:|---:|\n")
+	b.WriteString("| 算子 | 次数 | 总耗时（ms） | 每秒 | 占比 | 分布 |\n")
+	b.WriteString("|---|---:|---:|---:|---:|---|\n")
 	for _, row := range rows {
-		fmt.Fprintf(b, "| %s | %s | %s | %s | %s%% |\n",
+		fmt.Fprintf(b, "| %s | %s | %s | %s | %s%% | %s |\n",
 			mdkCell(row.Name),
 			mdkInt64(row.Count),
 			mdkNumber(row.SumDurMS),
 			mdkNumber(row.PerSecond),
 			mdkNumber(row.SharePct),
+			"`"+Bar(row.SharePct/100.0, 16)+"`",
 		)
 	}
 	b.WriteString("\n")
@@ -601,6 +621,8 @@ func writeMDHowToRead(b *strings.Builder, d Data) {
 			mdkOneLine(strings.Join(d.Groups, ",")))
 	}
 	b.WriteString("\n")
+	b.WriteString("- 表里的 `趋势` 与 `分布` 是终端字符图：`▁` 最低、`█` 最高，`█`/`░` 是占比条；等宽字体下直接看形状，不需要图片。\n")
+
 }
 
 // --- metrics table helper -----------------------------------------------------
@@ -634,9 +656,24 @@ func mdkSortStats(stats []MetricStat) []MetricStat {
 	return out
 }
 
-func mdkWriteMetricTable(b *strings.Builder, stats []MetricStat) {
-	b.WriteString("| 指标 | 单位 | 最小 | 均值 | p95 | 最大 | 点数 |\n")
-	b.WriteString("|---|---|---:|---:|---:|---:|---:|\n")
+// mdkSeriesByID indexes the columnar series so a stat row can show its trend.
+// The series and the stats share the same ID.
+func mdkSeriesByID(metrics *MetricsData) map[string]MetricSeries {
+	out := make(map[string]MetricSeries)
+	if metrics == nil {
+		return out
+	}
+	for _, s := range metrics.Series {
+		out[s.ID] = s
+	}
+	return out
+}
+
+// mdkWriteMetricTable renders the statistics table plus a terminal sparkline of
+// each series, so the shape is visible in a plain terminal or a Markdown viewer.
+func mdkWriteMetricTable(b *strings.Builder, stats []MetricStat, series map[string]MetricSeries) {
+	b.WriteString("| 指标 | 单位 | 最小 | 均值 | p95 | 最大 | 点数 | 趋势 |\n")
+	b.WriteString("|---|---|---:|---:|---:|---:|---:|---|\n")
 	for _, stat := range stats {
 		name := stat.Name
 		if strings.TrimSpace(stat.Device) != "" {
@@ -646,7 +683,11 @@ func mdkWriteMetricTable(b *strings.Builder, stats []MetricStat) {
 		if unit == "" {
 			unit = mdkNA
 		}
-		fmt.Fprintf(b, "| %s | %s | %s | %s | %s | %s | %s |\n",
+		trend := mdkNA
+		if s, ok := series[stat.ID]; ok {
+			trend = "`" + SparklineOfSeries(s) + "`"
+		}
+		fmt.Fprintf(b, "| %s | %s | %s | %s | %s | %s | %s | %s |\n",
 			mdkCell(name),
 			mdkCell(unit),
 			mdkNumber(stat.Min),
@@ -654,6 +695,7 @@ func mdkWriteMetricTable(b *strings.Builder, stats []MetricStat) {
 			mdkNumber(stat.P95),
 			mdkNumber(stat.Max),
 			mdkInt(stat.Points),
+			trend,
 		)
 	}
 	b.WriteString("\n")

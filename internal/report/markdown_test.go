@@ -284,8 +284,9 @@ func TestMarkdownEscapesPipeInMetricName(t *testing.T) {
 	if row == "" {
 		t.Fatal("metric row not found")
 	}
-	if got, want := countUnescapedPipes(row), 8; got != want {
-		t.Errorf("escaped row has %d unescaped pipes, want %d (7 columns): %q", got, want, row)
+	// 8 columns now (a terminal sparkline column was added).
+	if got, want := countUnescapedPipes(row), 9; got != want {
+		t.Errorf("escaped row has %d unescaped pipes, want %d (8 columns): %q", got, want, row)
 	}
 }
 

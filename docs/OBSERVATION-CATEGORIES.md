@@ -78,6 +78,8 @@
 ### 4.3 输出格式与图片
 
 - `--format html`（默认）/ `md` / `html,md`。Markdown 是纯文本 + 表格，便于贴工单。
+- Markdown 内建**终端字符图**：指标表带 `趋势` 列（`▁▂▃▄▅▆▇█` sparkline），函数/类别/栈/算子表带
+  `█`/`░` 占比条。这些在终端、diff、工单里都能直接看，不依赖图片。
 - `--images` 用 headless 浏览器把每份导出文档渲染成**一张整页 PNG**（`assets/<id>.png`），
   Markdown 通过 `![...](assets/<id>.png)` 引用；这解决了「Markdown 里没有图」的问题。
 - 浏览器缺失或渲染失败**不阻断导出**：HTML/MD 照常产出，Markdown 末尾写

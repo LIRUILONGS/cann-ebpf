@@ -379,8 +379,11 @@ cann-ebpf report --input runs/<run> --out report.html
 **输出格式**：`--format html`（默认）、`--format md`、`--format html,md`。Markdown 版是纯文本 + 表格，
 可以直接贴进工单或 PR。
 
-**图怎么办**：Markdown 本身放不下 canvas 图表。加 `--images` 会用 headless Chrome/Chromium/Edge
-把每个导出文档渲染成一张整页 PNG，放在 `assets/` 下并由 Markdown 引用：
+**图怎么办**：Markdown 里先放**终端能直接显示的字符图**——指标表有 `趋势` 列（`▁` 最低、`█` 最高
+的 sparkline），函数/类别/栈帧/算子表有 `█`/`░` 占比条，等宽字体下就能看形状，不需要任何图片。
+
+整页图片是兜底：热图、火焰图这类二维结构没法用字符表达，加 `--images` 会用 headless
+Chrome/Chromium/Edge 把每个导出文档渲染成一张整页 PNG，放在 `assets/` 下由 Markdown 引用：
 
 ```bash
 cann-ebpf report --input runs/<run> --groups device \
