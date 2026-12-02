@@ -10,9 +10,16 @@
 
 ## 总览
 
-按工作流分五组：查环境 → 采数据 → 出报告 → 深入分析 → 机器底座。
+按工作流分五组：确认机器 → 查环境 → 采数据 → 一条龙 → 深入分析。
 
-**一、检查与发现** — 动手之前先确认环境和目标
+**一、机器与版本** — 先确认机器是什么、工具是什么版本
+
+| 命令 | 用途 | 何时用 |
+|---|---|---|
+| [`baseline`](#baseline) | 扫机器静态清单，出 JSON/MD/HTML（含整机拓扑） | 换机、扩容、报障时先跑 |
+| [`version`](#version) | 打印版本 | 提 issue 时附上 |
+
+**二、检查与发现** — 动手之前先确认环境和目标
 
 | 命令 | 用途 | 何时用 |
 |---|---|---|
@@ -21,7 +28,7 @@
 | [`discover`](#discover) | 发现目标进程并给出 attach 计划（默认 dry-run） | 看清会挂到哪些 PID/so 再动手 |
 | [`pids`](#pids) | 按 profile 找目标 PID | 给 attach 的 --pid 用 |
 
-**二、采集** — 产生 spans / metrics / stacks 契约文件（具体观测项见上面的能力矩阵）
+**三、采集** — 产生 spans / metrics / stacks 契约文件（具体观测项见上面的能力矩阵）
 
 | 命令 | 用途 | 何时用 |
 |---|---|---|
@@ -30,13 +37,13 @@
 | [`sample`](#sample) | 只采指标，不采 span（DCMI / npu-smi / proc / system / prometheus / 内存 / 网络 / 驱动 / HCCS / msprof） | 看设备与主机指标 |
 | [`stacks`](#stacks) | 按频率采目标进程的内核栈，产出火焰图数据 | 看 CPU 卡在内核哪条路径 |
 
-**三、一条龙** — 发现 + 采集 + 出报告
+**四、一条龙** — 发现 + 采集 + 出报告
 
 | 命令 | 用途 | 何时用 |
 |---|---|---|
 | [`report-once`](#report-once) | 发现 + 采集 + 出报告一条龙 | 新手一条命令出结果 |
 
-**四、分析与呈现** — 只读已有数据，不重新采集
+**五、分析与呈现** — 只读已有数据，不重新采集
 
 | 命令 | 用途 | 何时用 |
 |---|---|---|
@@ -47,13 +54,6 @@
 | [`analytics`](#analytics) | 对 metrics 做聚合分析，可 csv/json、可按维度分组 | 自己算 P95/分维度账 |
 | [`compare`](#compare) | A/B 两次 run 对比（按速率，不按计数） | 改配置/改版本前后对比 |
 | [`metrics`](#metrics) | 把 metrics.jsonl 导成 Prometheus 文本，或起一个 /metrics 端口 | 接 Prometheus / Grafana |
-
-**五、机器与版本** — 与某次 run 无关
-
-| 命令 | 用途 | 何时用 |
-|---|---|---|
-| [`baseline`](#baseline) | 扫机器静态清单，出 JSON/MD/HTML（含整机拓扑） | 换机、扩容、报障时先跑 |
-| [`version`](#version) | 打印版本 | 提 issue 时附上 |
 
 ## 采集能力矩阵
 
@@ -82,7 +82,39 @@
 `attach` 侧的指标默认跟随 profile（`--metrics auto`）；要全部打开就显式给全部 `--metrics-*`。
 `sample` 至少给一个来源，否则不会产出任何东西。
 
-## 一、检查与发现
+## 一、机器与版本
+
+先确认机器是什么、工具是什么版本。
+
+### baseline
+
+**扫机器静态清单，出 JSON/MD/HTML（含整机拓扑）**
+
+```bash
+cann-ebpf baseline --format json,md,html --out baseline --dmi
+```
+
+| 参数 | 类型 | 说明 | 默认 |
+|---|---|---|---|
+| `-dmi` | 开关 | allow dmidecode for DIMM details (needs root; failure only degrades) | — |
+| `-format` | string | comma-separated output formats: json,md,html | "json" |
+| `-no-redact` | 开关 | emit raw serial numbers and MACs | is redacted |
+| `-out` | string | output path base; writes <out>.<format> | "baseline" |
+| `-proc-root` | string | procfs root override | "/proc" |
+| `-sys-root` | string | sysfs root override | "/sys" |
+| `-timeout` | duration | per-command timeout | 5s |
+
+### version
+
+**打印版本**
+
+```bash
+cann-ebpf version
+```
+
+（无参数）
+
+## 二、检查与发现
 
 动手之前先确认环境和目标。
 
@@ -143,7 +175,7 @@ cann-ebpf pids --profile vllm-ascend --json
 | `-json` | 开关 | print JSON | — |
 | `-profile` | string | vllm-ascend, orinfer, or auto | "vllm-ascend" |
 
-## 二、采集
+## 三、采集
 
 产生 spans / metrics / stacks 契约文件（具体观测项见上面的能力矩阵）。
 
@@ -270,7 +302,7 @@ cann-ebpf stacks --pid auto --duration 30s --freq 99 --out runs/stacks-x
 | `-raw` | 开关 | also write raw addresses to stacks.jsonl | — |
 | `-symbols` | string | kernel symbol category rules YAML; a missing file uses built-in defaults | "profiles/kernel-symbols.yaml" |
 
-## 三、一条龙
+## 四、一条龙
 
 发现 + 采集 + 出报告。
 
@@ -293,7 +325,7 @@ cann-ebpf report-once --pid auto --duration 10m --out runs/once-x
 | `-profile` | string | vllm-ascend or orinfer | "vllm-ascend" |
 | `-profiles-dir` | string | profile directory | "profiles" |
 
-## 四、分析与呈现
+## 五、分析与呈现
 
 只读已有数据，不重新采集。
 
@@ -456,35 +488,3 @@ cann-ebpf metrics --input runs/x --listen 127.0.0.1:9101
 | `-input` | string | run directory or parent directory containing run directories | — |
 | `-listen` | string | serve metrics on this address, e.g. 127.0.0.1:9101 | — |
 | `-out` | string | write metrics text to this file instead of stdout | — |
-
-## 五、机器与版本
-
-与某次 run 无关。
-
-### baseline
-
-**扫机器静态清单，出 JSON/MD/HTML（含整机拓扑）**
-
-```bash
-cann-ebpf baseline --format json,md,html --out baseline --dmi
-```
-
-| 参数 | 类型 | 说明 | 默认 |
-|---|---|---|---|
-| `-dmi` | 开关 | allow dmidecode for DIMM details (needs root; failure only degrades) | — |
-| `-format` | string | comma-separated output formats: json,md,html | "json" |
-| `-no-redact` | 开关 | emit raw serial numbers and MACs | is redacted |
-| `-out` | string | output path base; writes <out>.<format> | "baseline" |
-| `-proc-root` | string | procfs root override | "/proc" |
-| `-sys-root` | string | sysfs root override | "/sys" |
-| `-timeout` | duration | per-command timeout | 5s |
-
-### version
-
-**打印版本**
-
-```bash
-cann-ebpf version
-```
-
-（无参数）
