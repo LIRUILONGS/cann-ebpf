@@ -2124,9 +2124,11 @@ const DATA = __DATA__;
   }
 
   /* ---------------- card factory ---------------- */
-  function makeCard(cfg) {
+  function makeCard(cfg, defaultCls) {
     var fig = document.createElement("figure");
-    fig.className = "chart-card " + (cfg.cls || "") + " reveal";
+    // defaultCls lets a catalog opt out of the 3-per-row default (span 4) without
+    // repeating cls on every entry.
+    fig.className = "chart-card " + (cfg.cls || defaultCls || "") + " reveal";
     var h = fig.querySelector ? null : null;
     var header = document.createElement("header");
     var left = document.createElement("div");
@@ -2159,7 +2161,7 @@ const DATA = __DATA__;
     if (!container) return;
     list.forEach(function (cfg) {
       if (!(window.__REPORT_FILES || {})[cfg.file]) return;
-      var mk = makeCard(cfg);
+      var mk = makeCard(cfg, opts && opts.defaultCls);
       container.appendChild(mk.fig);
       pending.add(mk.chart);
       mk.chart.__cfg = cfg;
@@ -2550,7 +2552,7 @@ const DATA = __DATA__;
 
   function init() {
     buildGroup($("#gridHost"), HOST);
-    buildGroup($("#gridDevice"), DEVICE);
+    buildGroup($("#gridDevice"), DEVICE, { defaultCls: "span-6" });
     buildGroup($("#gridProc"), PROC, { tabPanel: "proc" });
     buildGroup($("#gridSystem"), SYSTEM, { tabPanel: "system" });
     buildGroup($("#gridOrinfer"), ORINFER, { tabPanel: "orinfer" });
