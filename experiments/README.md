@@ -1,5 +1,12 @@
 # experiments
 
+这里放**不进生产**的实验脚本与方案（shell / python），不是 Go 代码。
+
+> 曾经有一份 `report-views/`（关键路径、slack、roofline、A/B、变化点 builder 的旧副本）。
+> 它自带 `go.mod` 形成嵌套 module，根目录 `go build ./...` 会静默跳过，且 `go.mod` 带 BOM、
+> 只保留了 builder 而缺少依赖的类型定义，**从未能编译**——已删除。生产实现以
+> `internal/report`（`views_v2.go` 等）为准。
+
 这里放的是**实验/维护窗口代码**，不属于生产交付，不参与默认构建，不要在生产环境运行。
 
 | 目录 | 内容 | 状态 |

@@ -9,7 +9,7 @@
 
 ## 0. 结论先行（TL;DR）
 
-1. **本仓库已经具备"结论化"的骨架，缺的是数据而不是算法**：`internal/device/join.go` 已实现 `correlationId` 精确关联，`internal/diagnose` 已输出带 `confidence`/`evidence`/`unknowns` 的 verdict，`experiments/report-views` 已实现 `BuildCriticalPath`/`BuildChangePoint`/`BuildRoofline`/`BuildSlackCDF`。本轮实测证明：**host 侧 100% 的 span 只有线程级身份（0 batch / 0 trace / 0 request_id）**，这决定了"单请求临界路径"当前**不可得**，只能到"步骤级推断"。
+1. **本仓库已经具备"结论化"的骨架，缺的是数据而不是算法**：`internal/device/join.go` 已实现 `correlationId` 精确关联，`internal/diagnose` 已输出带 `confidence`/`evidence`/`unknowns` 的 verdict，`internal/report（旧 experiments/report-views 已删除）` 已实现 `BuildCriticalPath`/`BuildChangePoint`/`BuildRoofline`/`BuildSlackCDF`。本轮实测证明：**host 侧 100% 的 span 只有线程级身份（0 batch / 0 trace / 0 request_id）**，这决定了"单请求临界路径"当前**不可得**，只能到"步骤级推断"。
 2. **关联链是"4 段精确 + 2 段推断 + 1 段缺失"**：host ACL 调用↔设备 msPTI activity 可以靠 `correlationId` 精确关联（9.2.0 头文件已确认该字段存在于 API/KERNEL/MEMCPY/MEMSET/MEMORY/HCCL/COMMUNICATION/EXTERNAL_CORRELATION/OVERHEAD 九种记录）；但 **msPTI 里没有 `batchId`/`traceId`**（头文件 grep 无命中），请求级身份只能由 `ms_service_profiler` 的 `request_id` 或 mstx 标记提供，而两者都需要重启/注入。
 3. **瓶颈规则的硬瓶颈是"降频"和"访存带宽"两类数据源在本环境实际为空**：`--dcmi-ext` 直接失败（`dcmi_probe not found in PATH`），`--npu-smi-ext` **声明了 source 却产出 0 条 series**（meta 里 `sources` 含 `npu-smi-ext`，series 里没有任何 `npu_aicore_clock_mhz`/`npu_hbm_bandwidth_util_ratio`）。因此这两类规则必须**显式输出"证据不可用"，禁止降级成猜测**。
 4. **能立刻用简单统计落地的**：`match_rate` 门禁 + busy% 判定、host 调度（off-CPU/futex）、HBM 压力（`hbm_used_ratio`，实测 93.07%）、sync 栅栏聚类做步骤重建、metrics 的 robust z / 变点。**需要新数据源的**：请求级身份、aicore 频率/HBM 带宽、驱动 ioctl 叠层、per-op roofline。
@@ -39,7 +39,7 @@
 | E15 | 进程选择陷阱 | `ps -eo stat,comm \| grep orinfer` | `9 个 Z（zombie） + 1 个 Sl`，ppid 均为 1571249；`pgrep -f orinfer \| head -1` 命中 **2451916（Z）** | 按名字取 PID 会挂到僵尸 → 探针/映射静默空转。必须校验 `state != Z` 且 `rss>0` |
 | E16 | 时间戳口径 | `metrics.meta.json` | `clock: {mono_start_ns:10477189999287199, wall_start_ns:1795965722452718309, offset_ns:1785488532453431110, drift_ns:470}` | 已有 mono↔wall 双时钟与 drift；跨源关联必须先统一到 mono 域 |
 | E17 | 现有 join 契约 | `internal/device/join.go` | `(pid,tid)+start±TimeToleranceNS(默认100µs)` 匹配同名 API；`correlationId` 取设备区间；`clock_offset_ns` = 同名 start 差的中位数；阈值 `busy≥0.8→device_bound`、`≤0.2→launch_starvation`、`copy/comm≥0.5` | 关联与 verdict 的既有口径，本设计在其上扩展而非推翻 |
-| E18 | 现有临界路径契约 | `experiments/report-views/criticalpath.go` | 注释明确"`runlog.Span` 没有 stream/event 依赖边……**每个结果都标记 confidence=inferred**，从不声称精确临界路径" | 与本设计的能力边界判断一致，可直接落地 |
+| E18 | 现有临界路径契约 | `internal/report（旧 experiments/report-views 已删除）/criticalpath.go` | 注释明确"`runlog.Span` 没有 stream/event 依赖边……**每个结果都标记 confidence=inferred**，从不声称精确临界路径" | 与本设计的能力边界判断一致，可直接落地 |
 
 ---
 
@@ -158,7 +158,7 @@ RuleID / 类别 / 主语层级(step|tid|device|request)
 - **证据强度**：A（当有 collector 数据时）。
 
 #### R6 访存带宽（memory bandwidth）
-- **判据**：roofline 判定——`算术强度 AI = flops/bytes < ridge` 且实测算力利用率低 → memory-bound。需要 **per-op `ops.jsonl`（flops/bytes 必填）**，`BuildRoofline` 已实现（`experiments/report-views/roofline.go`）。
+- **判据**：roofline 判定——`算术强度 AI = flops/bytes < ridge` 且实测算力利用率低 → memory-bound。需要 **per-op `ops.jsonl`（flops/bytes 必填）**，`BuildRoofline` 已实现（`internal/report（旧 experiments/report-views 已删除）/roofline.go`）。
 - **实测可用性**：`npu_hbm_bandwidth_util_ratio` **缺失**（E12）；msprof 侧有 `--aic-metrics Memory/MemoryL2/MemoryUB/L2Cache/MemoryAccess`（`msprof --help` 真实列出）。
 - **结论**：**本环境不可算**，只能在维护窗口内跑 `msprof` 采集或部署 dcmi_probe 后算。严禁用 `hbm_used_ratio`（容量）冒充带宽。
 - **证据强度**：D（当前）→ B（补齐 roofline 后）。
@@ -267,7 +267,7 @@ bubble_%   = bubble / (T1 - T0)
 - **实测校准依据**：E11 `aicore_util` 在 3 个采样点为 0 / 0.22 / 0.32，跨度极大 → **在采样过稀时 robust z 会把噪声当异常**，故强制 `n≥30` 且要求"异常点在 3 个连续窗口复现"。
 
 ### 5.2 变点（漂移）
-- **直接复用** `experiments/report-views/changepoint.go`：PELT 式惩罚最小二乘分割，MAD-of-first-differences 标准化，BIC 惩罚 `θ²·scale²·ln(n)`，最小分段长 `Window`，最小运行时长 5min。
+- **直接复用** `internal/report（旧 experiments/report-views 已删除）/changepoint.go`：PELT 式惩罚最小二乘分割，MAD-of-first-differences 标准化，BIC 惩罚 `θ²·scale²·ln(n)`，最小分段长 `Window`，最小运行时长 5min。
 - **判据**：检测到变点 **且** 变点前后均值差 ≥ `3×scale` **且** 变点处有外部事件（发布/流量变化）或跨卡同步出现 → 升为 `probable`；否则只作 annotation（该实现已明确"events 只做标注，不作因果"，正确）。
 
 ### 5.3 周期性消失（step 周期）
@@ -384,7 +384,7 @@ bubble_%   = bubble / (T1 - T0)
 ### 9.1 仓库内既有实现（可直接复用）
 - `internal/device/join.go` — correlationId 精确关联、时钟偏移中位数、`unionDuration` 并集、verdict 阈值（E17）
 - `internal/diagnose/diagnose.go:301` `type Verdict`；`:856 buildVerdicts`；`:1011 hbmPressureVerdict`；`:1036 deviceVerdicts`（E5）
-- `experiments/report-views/criticalpath.go:40` `BuildCriticalPath`（confidence=inferred）；`changepoint.go:52` PELT；`roofline.go:37`；`slack.go:21`（E18）
+- `internal/report（旧 experiments/report-views 已删除）/criticalpath.go:40` `BuildCriticalPath`（confidence=inferred）；`changepoint.go:52` PELT；`roofline.go:37`；`slack.go:21`（E18）
 - `docs/M3-DEVICE-JOIN.md`（join 契约）、`docs/M3-FEASIBILITY.md`（msprof 段错误）、`docs/GAPS.md` §5（"不把 tid 级写成 request 级"）
 
 ### 9.2 本轮真机命令（可复现）
