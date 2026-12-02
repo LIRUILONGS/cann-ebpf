@@ -351,6 +351,40 @@ cann-ebpf report --input runs/<run> --stacks runs/<run>/stacks --out report.html
 
 每张图下都有「指标说明」：它测什么、怎么看、哪里不能信。缺数据的卡片直接不出现，不画空图。
 
+### 按类别导出
+
+图多了之后不必每次打开整份报告。报告的分区归成 9 个类别，可以只导其中几类，或者一类一个文件：
+
+```bash
+# 看有哪些类别
+cann-ebpf report --list-groups
+
+# 只导「设备与链路」+「驱动层」到一个文件
+cann-ebpf report --input runs/<run> --metrics runs/<run>/metrics.jsonl \
+  --groups device,driver --out device-driver.html
+
+# 一类一个文件，外加一个 index.html
+cann-ebpf report --input runs/<run> --metrics runs/<run>/metrics.jsonl \
+  --stacks runs/<run>/stacks --split runs/<run>/chapters
+```
+
+| 类别 | 回答什么问题 | 数据来源 |
+|---|---|---|
+| `verdicts` | 结论是什么、依据哪些数值 | diagnose 判定 + 探针计数 |
+| `host` | 调 CANN 时哪一层慢、慢多少 | uprobe（ACL/HCCL/rts*） |
+| `blocking` | 线程在跑还是在等、等锁还是等别的 | sched_switch / futex |
+| `stacks` | CPU 卡在内核哪条路径 | perf_event |
+| `device` | 卡健康吗、8 卡链路通不通 | DCMI / npu-smi |
+| `driver` | 命令在驱动里排了多久 | driver-ebpf |
+| `memnet` | 内存搬运与网络栈是不是瓶颈 | mem_net eBPF |
+| `runtime` | host 资源紧不紧、推理端排队吗 | procfs / sysfs / Prometheus |
+| `ops` / `baseline` | 算子级、机器基线 | 独立命令（`cann-ebpf ops` / `baseline`） |
+
+导出会在 Go 侧丢掉不属于所选类别的重负载（spans、火焰图、其它来源的指标序列），所以
+`--groups device` 的产物比完整报告小一个数量级；未选中的章节仍保留在文件里但默认隐藏，
+排查时可以直接在 devtools 里取消隐藏。完整分类口径见
+[docs/OBSERVATION-CATEGORIES.md](docs/OBSERVATION-CATEGORIES.md)。
+
 ## 观测框架
 
 五层，每层都能在代码里找到边界。完整版见 [docs/OBSERVABILITY-FRAMEWORK.md](docs/OBSERVABILITY-FRAMEWORK.md)。
