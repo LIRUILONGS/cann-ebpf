@@ -261,6 +261,49 @@ cann-ebpf report-once $PID_ARGS \
 
 需要 JSON：`cann-ebpf pids --profile vllm-ascend --json`。
 
+### 三条全量命令
+
+日常只需要这三条：一条出 HTML、一条出 Markdown、一条只采指标。全部在
+<TARGET_HOST>（8×910B2，openEuler aarch64）上实测过。
+
+```bash
+# 0) 先取目标 PID：全量采集要显式 PID
+PID=$(cann-ebpf pids --profile orinfer --json | sed -n 's/.*"pids":\[\([0-9]*\)\].*/\1/p')
+
+# 1) 全量 HTML：采 span + 全部指标，再渲染成一个离线 HTML
+cann-ebpf attach --profile orinfer --pid "$PID" --duration 10m --output runs/full \
+  --metrics on --metrics-system --metrics-proc --metrics-driver --metrics-memory \
+  --metrics-network --metrics-hccs --blocking on --hardware on
+
+cann-ebpf report --input runs/full --metrics runs/full/metrics.jsonl \
+  --format html --out runs/full/report.html
+
+# 2) 全量 Markdown：同一份数据，纯文本 + 终端字符图（趋势 sparkline、占比条）
+cann-ebpf report --input runs/full --metrics runs/full/metrics.jsonl \
+  --format md --out runs/full/report.md
+
+# 3) 只采观测数据：不挂 uprobe，只落 metrics.jsonl
+cann-ebpf sample --out runs/metrics --duration 10m --interval 5s \
+  --npu-smi --npu-smi-ext --hccs --system --pid "$PID" \
+  --memory --network --driver --prometheus http://127.0.0.1:8000/metrics
+```
+
+三点需要注意：
+
+- **`--pid` 要显式给**。`attach` 支持 `--pid auto`，但 `report-once` 不支持；
+  `attach-tracefs` 会按 profile 校验 PID，`orinfer` 进程在 `vllm-ascend` profile 里是被排除的，
+  所以要么 `--profile orinfer`，要么直接给 PID。
+- **`--metrics-dcmi-ext` / `--dcmi-ext` 需要 `dcmi_probe`**。机器上没有时加了这个参数会**中止采集**
+  （报 `dcmi_probe not found in PATH`），所以上面的全量命令没有包含它；装了再加。
+- **`ops` 需要 msprof trace**（CANN toolkit 自带）。没有 toolkit 的机器只能拿现成 trace 解析，
+  格式是顶层数组、键序 `name,pid,tid,ts`、`ts` 为字符串、时长在 `dur`：
+  ```bash
+  cann-ebpf ops --dur-unit us --tokens 128 --html ops.html msprof_*.json
+  ```
+
+实测产物量级（20 秒采集，8 卡在跑推理）：`spans.jsonl` 28 MB / 46,413 条，
+`metrics.jsonl` 22.7 MB / 1,024 条序列，HTML 6.7 MB，Markdown 111 KB。
+
 ## 机器基线（`baseline`）
 
 `report` 回答「这次跑出了什么」，`baseline` 回答「这台机器是什么」。它扫描一次静态清单，

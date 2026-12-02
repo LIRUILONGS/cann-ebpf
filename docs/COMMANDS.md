@@ -8,6 +8,9 @@
 - 采集类命令写到 `--out` 指定的目录，目录里是 `spans.jsonl` / `metrics.jsonl` / `manifest.json` 等契约文件。
 - `report` 是只读的：它只读契约文件，不会重新挂探针。
 
+验证：2026-12-02 在 <TARGET_HOST>（8×910B2 / openEuler aarch64）上逐个执行过。
+17 个用真实数据跑通；`ops` 用 msprof 格式的合成 trace 验证（该机未装 CANN toolkit，无真实 trace）。
+
 ## 总览
 
 按工作流分五组：确认机器 → 查环境 → 采数据 → 一条龙 → 深入分析。
