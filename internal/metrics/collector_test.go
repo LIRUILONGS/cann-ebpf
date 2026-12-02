@@ -158,3 +158,55 @@ func containsWarning(warnings []string, fragment string) bool {
 	}
 	return false
 }
+
+type failingSource struct{ name string }
+
+func (f failingSource) Name() string            { return f.name }
+func (f failingSource) Interval() time.Duration { return time.Second }
+func (f failingSource) Timeout() time.Duration  { return time.Second }
+func (f failingSource) Collect(context.Context) ([]Point, []string, error) {
+	return nil, nil, errors.New("boom")
+}
+
+type onceSource struct{ name string }
+
+func (o onceSource) Name() string            { return o.name }
+func (o onceSource) Interval() time.Duration { return time.Second }
+func (o onceSource) Timeout() time.Duration  { return time.Second }
+func (o onceSource) Collect(ctx context.Context) ([]Point, []string, error) {
+	return []Point{{
+		Schema: SchemaV1, MonoNS: 1, WallNS: 1, Source: o.name, Device: "host",
+		Name: "unit_test_gauge", Kind: "gauge", Value: ptrFloat(1), Unit: "count",
+	}}, nil, nil
+}
+
+// TestCollectDegradesWhenRequestedSourceFails pins the difference between "we
+// collected something" and "we collected everything that was asked for".
+func TestCollectDegradesWhenRequestedSourceFails(t *testing.T) {
+	dir := t.TempDir()
+	res, err := Run(context.Background(), Options{
+		OutDir:      dir,
+		Duration:    50 * time.Millisecond,
+		Interval:    time.Second,
+		ToolVersion: "test",
+		Sources:     []Source{onceSource{name: "unit"}, failingSource{name: "msprof"}},
+	})
+	if err != nil {
+		t.Fatalf("collect: %v", err)
+	}
+	if res.Points == 0 {
+		t.Fatal("expected the healthy source to write a point")
+	}
+	if res.Status != "degraded" {
+		t.Errorf("status = %q, want degraded when a requested source failed", res.Status)
+	}
+	joined := strings.Join(res.Warnings, " | ")
+	if !strings.Contains(joined, "msprof") {
+		t.Errorf("warnings should name the failed source: %v", res.Warnings)
+	}
+	if !strings.Contains(joined, "--msprof-container") {
+		t.Errorf("msprof failure should hint at --msprof-container: %v", res.Warnings)
+	}
+}
+
+func ptrFloat(v float64) *float64 { return &v }

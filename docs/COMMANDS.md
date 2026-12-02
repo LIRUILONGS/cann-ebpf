@@ -110,9 +110,10 @@
 | 场景 | 现象 | 现状 |
 |---|---|---|
 | 缺 `dcmi_probe` 时请求 `--dcmi-ext` | 以前会**中止整个采集** | 已改：只跳过 DCMI 并 `WARN`，其余源照采 |
-| `sample --msprof` 但 host 无 msprof | 采不到利用率，却报 `status=completed`，只有 1 条 platform 记录 | 待改：应为 `degraded` + 提示 `--msprof-container` |
-| `report-once --pid auto` | 报 `auto-detection is not supported`，而 `attach` 支持 auto | 待改：接受 auto 并复用发现逻辑 |
+| `sample --msprof` 但 host 无 msprof | 采不到利用率，以前仍报 `status=completed` | 已改：`status=degraded` + 提示 `--msprof-container` |
+| `report-once --pid auto` | 报 `auto-detection is not supported`，而 `attach` 支持 auto | 设计如此：`report-once` 要先采 span 再采栈，必须给显式 PID |
 | `stacks --pid auto` 对 orinfer | auto 只认 vllm 命名，拒绝采样 | 用显式 PID |
+| `report` 里没有火焰图 | `attach` 不采内核栈，`report` 要 `--stacks` 才有 | 先跑 `stacks`，再 `report --stacks <dir>` |
 | `discover` / `attach-tracefs` 默认 profile | 默认 `vllm-ascend` 会把 orinfer 排除 | 加 `--profile orinfer` |
 | `trace` 视图无 trace_id | `traces=0 untraced=N` | 不是 bug：没有 context socket 时天然为空 |
 | `compare` 候选 run 缺 manifest window | 报 `run window unknown` | 用两个完整 run 对比 |

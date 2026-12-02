@@ -294,17 +294,20 @@ cann-ebpf report-once $PID_ARGS \
 # 0) 先取目标 PID：全量采集要显式 PID
 PID=$(cann-ebpf pids --profile orinfer --json | sed -n 's/.*"pids":\[\([0-9]*\)\].*/\1/p')
 
-# 1) 全量 HTML：采 span + 全部指标，再渲染成一个离线 HTML
+# 1) 全量 HTML：采 span + 全部指标 + 内核栈，再渲染成一个离线 HTML
 cann-ebpf attach --profile orinfer --pid "$PID" --duration 10m --output runs/full \
   --metrics on --metrics-system --metrics-proc --metrics-driver --metrics-memory \
   --metrics-network --metrics-hccs --blocking on --hardware on
 
+# attach 采不到内核栈：火焰图由 stacks 单独采样（perf_event），必须并进 report
+cann-ebpf stacks --pid "$PID" --duration 10m --freq 99 --out runs/full/stacks
+
 cann-ebpf report --input runs/full --metrics runs/full/metrics.jsonl \
-  --format html --out runs/full/report.html
+  --stacks runs/full/stacks --format html --out runs/full/report.html
 
 # 2) 全量 Markdown：同一份数据，纯文本 + 终端字符图（趋势 sparkline、占比条）
 cann-ebpf report --input runs/full --metrics runs/full/metrics.jsonl \
-  --format md --out runs/full/report.md
+  --stacks runs/full/stacks --format md --out runs/full/report.md
 
 # 3) 只采观测数据：不挂 uprobe，只落 metrics.jsonl
 cann-ebpf sample --out runs/metrics --duration 10m --interval 5s \
@@ -317,6 +320,9 @@ cann-ebpf sample --out runs/metrics --duration 10m --interval 5s \
 - **`--pid` 要显式给**。`attach` 支持 `--pid auto`，但 `report-once` 不支持；
   `attach-tracefs` 会按 profile 校验 PID，`orinfer` 进程在 `vllm-ascend` profile 里是被排除的，
   所以要么 `--profile orinfer`，要么直接给 PID。
+- **火焰图要单独采**。`attach` 只做 uprobe，不采内核栈；`stacks` 用 perf_event 独立采样，
+  产物是 `stacks.folded`，`report` 必须带 `--stacks` 才会画出火焰图，否则报告里是
+  `flamegraph=none`。
 - **`--metrics-dcmi-ext` / `--dcmi-ext` 需要 `dcmi_probe`**。机器上没有时加了这个参数会**中止采集**
   （报 `dcmi_probe not found in PATH`），所以上面的全量命令没有包含它；装了再加。
 - **`ops` 吃 msprof 的 trace**（`mindstudio_profiler_output/msprof_*.json`，顶层数组，
@@ -330,7 +336,8 @@ cann-ebpf sample --out runs/metrics --duration 10m --interval 5s \
   [docs/MSPROF-COLLECT.md](docs/MSPROF-COLLECT.md)。
 
 实测产物量级（20 秒采集，8 卡在跑推理）：`spans.jsonl` 28 MB / 46,413 条，
-`metrics.jsonl` 22.7 MB / 1,024 条序列，HTML 6.7 MB，Markdown 111 KB。
+`metrics.jsonl` 22.7 MB / 1,024 条序列，`stacks.folded` 43 KB（972 采样 / 184 唯一栈），
+HTML 6.7 MB，Markdown 111 KB。
 
 ## 机器基线（`baseline`）
 

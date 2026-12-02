@@ -201,6 +201,10 @@ func (c *Collector) Run(ctx context.Context) (Result, error) {
 	warnings := newWarningList()
 	series := make(map[string]*SeriesSummary)
 	pointsWritten := 0
+	// A source that was requested, ran, and produced nothing is not a success:
+	// the run "completed" with a hole in it. Track failures per source so the
+	// status can say so.
+	failedSources := make(map[string]bool)
 	var writeErr error
 
 	startMono, startWall := now()
@@ -247,6 +251,13 @@ func (c *Collector) Run(ctx context.Context) (Result, error) {
 		}
 		if result.err != nil && runCtx.Err() == nil {
 			warnings.Add("source %s: %v", result.source, result.err)
+			failedSources[result.source] = true
+			// msprof lives with the CANN toolkit, which on many hosts is only
+			// inside the workload container. Say what to do instead of leaving a
+			// "completed" run with an empty utilisation series.
+			if result.source == "msprof" {
+				warnings.Add("msprof 未产出利用率：若 toolkit 在容器内，用 --msprof-container <容器名> 重试")
+			}
 		}
 		for _, point := range result.points {
 			if point.Schema == "" {
@@ -324,6 +335,10 @@ func (c *Collector) Run(ctx context.Context) (Result, error) {
 		status = "canceled"
 	case pointsWritten == 0:
 		status = "no_points"
+	case len(failedSources) > 0:
+		// Points exist, but at least one requested source failed. "completed"
+		// would claim the capture is whole when it is not.
+		status = "degraded"
 	}
 	meta := Meta{
 		Schema:      MetaSchemaV1,
