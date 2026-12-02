@@ -96,12 +96,38 @@ func normalize(v any) any {
 	}
 }
 
+// mergeMaps deep-merges override onto base. Maps merge key by key and scalars
+// replace, but lists replace wholesale by default: two profiles that need the
+// same list plus a few extra entries would otherwise have to restate the whole
+// list in every child.
+//
+// A key written with a trailing "+" appends instead: `sync+:` adds the child's
+// entries after the parent's and keeps the parent's order, so a shared base can
+// own the common symbols and a profile can add only its own. The suffix is
+// stripped from the result, and appending to a key the parent does not have
+// behaves like a plain set.
 func mergeMaps(base, override map[string]any) map[string]any {
 	out := make(map[string]any, len(base)+len(override))
 	for k, v := range base {
 		out[k] = v
 	}
 	for k, v := range override {
+		if key, appendMode := strings.CutSuffix(k, "+"); appendMode {
+			if extra, ok := v.([]any); ok {
+				if existing, ok := out[key].([]any); ok {
+					merged := make([]any, 0, len(existing)+len(extra))
+					merged = append(merged, existing...)
+					merged = append(merged, extra...)
+					out[key] = merged
+					continue
+				}
+				out[key] = extra
+				continue
+			}
+			// 非 list 的 "+" 键按普通键处理，避免静默丢配置。
+			out[key] = v
+			continue
+		}
 		if bv, ok := out[k].(map[string]any); ok {
 			if ov, ok := v.(map[string]any); ok {
 				out[k] = mergeMaps(bv, ov)

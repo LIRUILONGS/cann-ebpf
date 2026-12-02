@@ -878,6 +878,7 @@ chmod +x cann-ebpf-linux-arm64
 ## 文档
 
 - [docs/OBSERVABILITY-FRAMEWORK.md](docs/OBSERVABILITY-FRAMEWORK.md)：观测框架（五层结构、判定阈值、边界清单）
+- [scripts/bench-baseline.sh](scripts/bench-baseline.sh)：一次采集出基线（报告 + 诊断 + 可对比的 summary.csv），换引擎前后用同一口径
 - [docs/USAGE.md](docs/USAGE.md)：完整操作手册
 - [docs/STACKS-FLAMEGRAPH.md](docs/STACKS-FLAMEGRAPH.md)：内核栈火焰图采集与报告
 - [docs/DIAGNOSE.md](docs/DIAGNOSE.md)：诊断输出说明

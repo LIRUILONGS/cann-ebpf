@@ -170,6 +170,12 @@
                 "memory": { "$ref": "#/$defs/stringArray" },
                 "submit": { "$ref": "#/$defs/stringArray" },
                 "hccl": { "$ref": "#/$defs/stringArray" }
+              },
+              "patternProperties": {
+                "^(sync|event|handle|memory|submit|hccl)\\+$": {
+                  "description": "Append to the inherited list of the same name instead of replacing it (trailing '+' is stripped by the merge).",
+                  "$ref": "#/$defs/stringArray"
+                }
               }
             }
           }

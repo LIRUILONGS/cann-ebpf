@@ -135,7 +135,16 @@ vllm bench serve --model dsv41 --base-url http://127.0.0.1:8000 \
 
 ## 8. 观测
 
-`cann-ebpf` 要 BPF 权限，**跑在宿主机**，不进这个 compose：
+`cann-ebpf` 要 BPF 权限，**跑在宿主机**，不进这个 compose。
+
+换引擎前后要用同一把尺子量，所以用现成脚本跑一次基线（采集 → 报告 → 诊断 → 追加一行 CSV）：
+
+```bash
+scripts/bench-baseline.sh --profile vllm-ascend --duration 600s --stacks
+# 换引擎前先在同一台机器上跑 --profile orinfer，两份 summary.csv 直接对比
+```
+
+手工等价命令：
 
 ```bash
 cann-ebpf attach --profile vllm-ascend --duration 120s --output runs/ \

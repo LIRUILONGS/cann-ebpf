@@ -1,0 +1,88 @@
+apiVersion: cann-ebpf/v1
+kind: Profile
+metadata:
+  name: ascend-host
+  # 两个 Ascend 主机侧 profile（vllm-ascend / orinfer）的共同部分都在这里。
+  #
+  # kind 写 Profile 而不是 Config，是因为 schema 规定 Config 不能 extends
+  # （config.schema.json 的 allOf: Config => not(required extends)）。这份文件
+  # 不会被 discover 当成候选 profile —— LoadAllProfiles 只扫 profiles/ 目录，
+  # 它放在 configs/ 下，只作为 extends 的中间层存在。
+  #
+  # 之前这两份 profile 各自抄了一份 symbols / target / probes，改一处要改两遍，
+  # 而且两边的注释会慢慢漂移。现在共同项放这里，profile 只写差异：
+  #   vllm-ascend：怎么找进程（多进程 worker）、handle 采样、plugin 上下文、mspti shared
+  #   orinfer   ：怎么找进程（单主进程 + 容器标记）、Runtime 层额外符号、mspti exclusive
+  #
+  # 子文件给 list 键加 "+" 表示追加而不是替换，例如：
+  #   symbol_overrides:
+  #     sync+: [rtStreamSynchronize]
+  # 没有 "+" 的 list 仍然整体替换，保持原有语义不变。
+
+spec:
+  extends: base.yaml
+
+  target:
+    # 框架会 fork 出 worker / engine 子进程，进程树与子进程都要覆盖；
+    # 15s 的发现窗口给容器里慢启动的进程留出时间。
+    process_tree: true
+    include_children: true
+    discovery_window_ms: 15000
+    proc_root: /proc/{pid}/root
+
+  cann:
+    # auto: 先数 5 秒 ACL/Runtime 两层，再选真正被调用的那层
+    launch_layer: auto
+
+    symbol_overrides:
+      # H1：真正阻塞 host 的同步调用。Orinfer 在 Runtime 层还有
+      # rt/rts*Synchronize 的额外热点，由 profile 追加。
+      sync:
+        - aclrtSynchronizeStream
+        - aclrtSynchronizeStreamWithTimeout
+        - aclrtSynchronizeEvent
+      # H2：event 依赖/轮询，主要看入队与依赖，不等价于设备执行时间。
+      event:
+        - aclrtRecordEvent
+        - aclrtStreamWaitEvent
+        - aclrtQueryEventStatus
+        - aclrtQueryEventWaitStatus
+        - aclrtQueryEvent
+      # M/关联键：device、stream、event 生命周期，用于把后续 span 归到线程/stream。
+      handle:
+        - aclrtSetDevice
+        - aclrtGetDevice
+        - aclrtSetCurrentContext
+        - aclrtCreateStream
+        - aclrtDestroyStream
+        - aclrtCreateEvent
+        - aclrtCreateEventWithFlag
+        - aclrtResetEvent
+        - aclrtDestroyEvent
+      memory:
+        - aclrtMalloc
+        - aclrtFree
+        - aclrtMallocHost
+        - aclrtFreeHost
+        - aclrtHostRegister
+        - aclrtHostUnregister
+        - aclrtGetMemInfo
+        - rtMemGetInfoEx
+      # H2：异步提交，入口延迟不是设备 kernel 执行时长。
+      # Orinfer 的 graph 执行路径（LaunchKernelWithHostArgs / ModelExecute）
+      # 由 profile 追加，否则窗口里一个 launch 都看不到。
+      submit:
+        - aclrtMemcpyAsync
+        - aclrtLaunchKernel
+        - rtKernelLaunch
+        - rtKernelLaunchWithFlagV2
+        - rtMemcpyAsync
+      # C：HCCL host 入队；设备侧 activity 需要 M3 的 msPTI。
+      hccl:
+        - HcclAllReduce
+        - HcclAlltoAll
+        - HcclAllGather
+        - HcclReduceScatter
+        - HcclBroadcast
+        - HcclSend
+        - HcclRecv

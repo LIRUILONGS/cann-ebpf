@@ -3,8 +3,10 @@ kind: Profile
 metadata:
   name: vllm-ascend
 
+# 共同项（match.all / target 树 / 全部 symbol / probes 默认值）在
+# configs/ascend-host.yaml，这里只写 vLLM 的差异。
 spec:
-  extends: ../configs/base.yaml
+  extends: ../configs/ascend-host.yaml
 
   match:
     priority: 90
@@ -13,8 +15,8 @@ spec:
     #   1 x frontend（cmdline 含 vllm serve）
     #   1 x VLLM::EngineCor（kernel comm 最长 15 字符，不能写成 EngineCore）
     # 进程树和 include_children 覆盖后续 fork；all_matching 覆盖当前已经存在的 worker。
-    # 不把 libascendcl.so 作为硬匹配条件：frontend/EngineCore 可能不直接映射
-    # 该库，attach 阶段会按 PID 解析符号并明确告警，而不是伪造覆盖。
+    # 不把 libascendcl.so 作为硬匹配条件之外的东西：frontend/EngineCore 可能不直接
+    # 映射该库，attach 阶段会按 PID 解析符号并明确告警，而不是伪造覆盖。
     any:
       - comm: "VLLM::Worker_TP"
       - comm: "VLLM::EngineCor"
@@ -27,102 +29,13 @@ spec:
   target:
     selector: all_matching
     max_processes: 128
-    process_tree: true
-    include_children: true
-    discovery_window_ms: 15000
-    proc_root: /proc/{pid}/root
-
-  cann:
-    launch_layer: auto
-    # H1：真正阻塞 host 的同步调用。
-    symbol_overrides:
-      sync:
-        - aclrtSynchronizeStream
-        - aclrtSynchronizeStreamWithTimeout
-        - aclrtSynchronizeEvent
-      # H2：event 依赖/轮询，主要看入队与依赖，不等价于设备执行时间。
-      event:
-        - aclrtRecordEvent
-        - aclrtStreamWaitEvent
-        - aclrtQueryEventStatus
-        - aclrtQueryEventWaitStatus
-        - aclrtQueryEvent
-      # M/关联键：device、stream、event 生命周期，用于把后续 span 归到线程/stream。
-      handle:
-        - aclrtSetDevice
-        - aclrtGetDevice
-        - aclrtSetCurrentContext
-        - aclrtCreateStream
-        - aclrtDestroyStream
-        - aclrtCreateEvent
-        - aclrtCreateEventWithFlag
-        - aclrtResetEvent
-        - aclrtDestroyEvent
-      memory:
-        - aclrtMalloc
-        - aclrtFree
-        - aclrtMallocHost
-        - aclrtFreeHost
-        - aclrtHostRegister
-        - aclrtHostUnregister
-        - aclrtGetMemInfo
-        - rtMemGetInfoEx
-      # H2：异步提交，入口延迟不是设备 kernel 执行时长。
-      submit:
-        - aclrtMemcpyAsync
-        - aclrtLaunchKernel
-        - rtKernelLaunch
-        - rtKernelLaunchWithFlagV2
-        - rtMemcpyAsync
-      # C：HCCL host 入队；设备侧 activity 需要 M3 的 msPTI。
-      hccl:
-        - HcclAllReduce
-        - HcclAlltoAll
-        - HcclAllGather
-        - HcclReduceScatter
-        - HcclBroadcast
-        - HcclSend
-        - HcclRecv
 
   probes:
-    sync:
-      enabled: true
-      mode: full
-      min_duration_us: 1000
-    event:
-      enabled: true
-      mode: aggregate
-      min_duration_us: 1000
-    memory:
-      enabled: true
-      mode: full
-      min_duration_us: 500
     # event/stream handle 生命周期是关联键，不是性能结论；DestroyEvent 在
     # 稳态下非常高频，按 1/128 采样，避免证据被单一生命周期调用淹没。
     handle:
-      enabled: true
       mode: sample
       sample_rate: 128
-      min_duration_us: 0
-    submit:
-      enabled: true
-      mode: sample
-      sample_rate: 64
-      min_duration_us: 500
-    hccl:
-      enabled: auto
-      mode: sample
-      sample_rate: 16
-      min_duration_us: 1000
-    sched:
-      enabled: true
-      mode: aggregate
-    futex:
-      enabled: true
-      mode: aggregate
-    ioctl:
-      enabled: false
-      mode: aggregate
 
   context:
     mode: plugin
@@ -142,11 +55,6 @@ spec:
     # 保留 M0/M3 的设备侧配置；M1 tracefs attach 用 --only sync,memory,handle
     # 限定 host 探针，不初始化 msPTI。
     mode: shared
-    activity:
-      - API
-      - KERNEL
-      - MEMCPY
-      - HCCL
 
   notes:
     - "vLLM continuous batching：一次 ACL 调用可能对应多条请求，必须用 batch_id + request_ids[]"

@@ -195,6 +195,41 @@ SKIP: Orinfer is not running; no process matched and no false-positive target wa
 | 符号 MISS | 是否是 `libhccl.so` 的 ACL 导入符号、CANN 版本 | `allow_missing_symbols=true`，只对真实定义的符号 attach；记录 CANN 版本 |
 | msPTI 库不存在 | `/proc/<pid>/root` 下 glob | M1 只挂 host 类别，不初始化 msPTI；M3 再按容器 root 解析，禁止使用宿主绝对路径 |
 
+## 8.5 profile 的组织方式：共同项下沉，差异留在 profile
+
+`vllm-ascend` 和 `orinfer` 都是 Ascend 主机侧 profile，绝大部分配置一样
+（进程树、symbol 表、探针默认值）。为了不让两份文件各抄一遍、慢慢漂移：
+
+| 文件 | 放什么 |
+|---|---|
+| `configs/base.yaml` | 全局默认（preflight / output / safety / hardware …） |
+| `configs/ascend-host.yaml` | 两个 Ascend profile 的共同项：target 树、15s 发现窗口、`launch_layer`、全部 symbol |
+| `profiles/vllm-ascend.yaml` | 只写差异：`any`/`exclude`、`all_matching`、max 128、handle 1/128 采样、plugin 上下文、mspti shared |
+| `profiles/orinfer.yaml` | 只写差异：`any`+`all`、`first_match`、max 16、Runtime 层额外 symbol、mspti exclusive |
+
+两处机制支撑这件事：
+
+1. **列表追加**：子文件里给 list 键加 `+`，表示在父级列表后面追加而不是整体替换。
+
+   ```yaml
+   spec:
+     extends: ../configs/ascend-host.yaml
+     cann:
+       symbol_overrides:
+         sync+:
+           - rtStreamSynchronize   # 父级 3 条 ACL 同步 + 这条 = 4 条
+   ```
+
+   合并后 `+` 会被去掉；父级没有该键时等价于直接设置；不带 `+` 的 list 仍然整体替换（保持旧语义）。
+
+2. **`kind: Profile` 的中间层**：schema 规定 `Config` 不能 `extends`，所以
+   `configs/ascend-host.yaml` 写成 `kind: Profile`。它不会被 `discover` 当成候选
+   ——`LoadAllProfiles` 只扫 `profiles/` 目录，它只作为 `extends` 的中间层。
+
+**回归保证**：重构前后把两份 profile 的 effective spec dump 出来逐字节比对，
+除 `extends:` 行外完全一致；`internal/config` 里也有用例锁住"Orinfer 独有符号不
+能泄漏到 vllm-ascend""vllm-ascend 不能有 match.all"这两条差异。
+
 ## 9. 当前验证状态与剩余风险
 
 已完成（本机静态验证）：
