@@ -283,11 +283,14 @@ func TestMemNetChartSeriesSurviveRealisticCapture(t *testing.T) {
 	}
 }
 
-// buildMemNetSection lives in the landing-page script block, which has DATA in
-// scope but NOT D. D is a local alias declared inside two other blocks (the
-// transform block and the site shell). Using it threw
-// "ReferenceError: D is not defined" from inside init(), aborting init() and
-// leaving the ENTIRE report blank -- every chart, not just this section.
+// The memnet chart section lives in the landing-page script block, which has
+// DATA in scope but NOT D. D is a local alias declared inside two other blocks
+// (the transform block and the site shell). Using it here threw
+// "ReferenceError: D is not defined" from inside init(), which aborted init()
+// and left the ENTIRE report blank -- every chart, not just this section.
+//
+// Guard the two things that matter: the section reads the injected DATA global,
+// and it never dereferences the out-of-scope D.
 func TestMemNetSectionReadsDataNotOutOfScopeD(t *testing.T) {
 	m := writeMemnetFixture(t)
 	data, err := BuildWithMetrics(nil, m, Options{})
@@ -301,25 +304,38 @@ func TestMemNetSectionReadsDataNotOutOfScopeD(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body := memnetSectionSource(t, string(html))
+	text := string(html)
+
+	start := strings.Index(text, "function buildMemNetSection()")
+	if start < 0 {
+		t.Fatal("buildMemNetSection not found in rendered report")
+	}
+	end := strings.Index(text[start:], "function memNetOption")
+	if end < 0 {
+		t.Fatal("memNetOption not found after buildMemNetSection")
+	}
+	body := text[start : start+end]
 
 	if !strings.Contains(body, "DATA") {
 		t.Fatal("buildMemNetSection must read the injected DATA global")
 	}
-	for _, bad := range []string{"(D &&", "(D.", "D.memnet_charts"} {
+	// Bare D, D followed by member access, or a D guard: all are out of scope here.
+	for _, bad := range []string{"(D &&", "(D.", "D.memnet_charts", "D ?"} {
 		if strings.Contains(body, bad) {
 			t.Fatalf("buildMemNetSection references out-of-scope D via %q; "+
 				"this aborts init() and blanks the whole report", bad)
 		}
 	}
-	if !strings.Contains(body, "typeof DATA") {
+	// A typeof guard is what makes the reference safe when DATA is absent.
+	if !strings.Contains(body, `typeof DATA`) {
 		t.Fatal("DATA must be read behind a typeof guard so a data-less report still initialises")
 	}
 }
 
-// ECharts measures its container at init(). Inside a `hidden` section the box is
-// 0x0, so the chart is created but draws nothing and the section stays blank.
-// The section must be unhidden before the first echarts.init call.
+// ECharts measures its container when init() is called. Inside a `hidden`
+// section that measurement is 0x0, so the chart is created but draws nothing --
+// the section becomes visible and stays blank. The section must therefore be
+// unhidden before the first echarts.init call in buildMemNetSection.
 func TestMemNetSectionUnhidesBeforeChartInit(t *testing.T) {
 	m := writeMemnetFixture(t)
 	data, err := BuildWithMetrics(nil, m, Options{})
@@ -330,7 +346,17 @@ func TestMemNetSectionUnhidesBeforeChartInit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body := memnetSectionSource(t, string(html))
+	text := string(html)
+
+	start := strings.Index(text, "function buildMemNetSection()")
+	if start < 0 {
+		t.Fatal("buildMemNetSection not found")
+	}
+	end := strings.Index(text[start:], "function memNetOption")
+	if end < 0 {
+		t.Fatal("memNetOption not found")
+	}
+	body := text[start : start+end]
 
 	unhide := strings.Index(body, "section.hidden = false")
 	init := strings.Index(body, "echarts.init(")
@@ -344,18 +370,8 @@ func TestMemNetSectionUnhidesBeforeChartInit(t *testing.T) {
 		t.Fatal("section.hidden = false comes after echarts.init: the chart is measured " +
 			"inside a hidden section (0x0) and renders blank")
 	}
-}
-
-// memnetSectionSource returns the rendered buildMemNetSection function body.
-func memnetSectionSource(t *testing.T, html string) string {
-	t.Helper()
-	start := strings.Index(html, "function buildMemNetSection()")
-	if start < 0 {
-		t.Fatal("buildMemNetSection not found in rendered report")
+	// The early return must not skip the unhide when there are charts to draw.
+	if ret := strings.Index(body, "!charts.length"); ret < 0 {
+		t.Fatal("expected the empty-charts early return to be guarded")
 	}
-	end := strings.Index(html[start:], "function memNetOption")
-	if end < 0 {
-		t.Fatal("memNetOption not found after buildMemNetSection")
-	}
-	return html[start : start+end]
 }
