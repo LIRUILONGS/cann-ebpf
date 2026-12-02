@@ -237,7 +237,7 @@ fields = list(row.keys())
 write_header = not os.path.exists(csv_path) or os.path.getsize(csv_path) == 0
 os.makedirs(os.path.dirname(csv_path) or ".", exist_ok=True)
 with open(csv_path, "a", newline="", encoding="utf-8") as fh:
-    w = csv.DictWriter(fh, fieldnames=fields)
+    w = csv.DictWriter(fh, fieldnames=fields, lineterminator="\n")
     if write_header:
         w.writeheader()
     w.writerow(row)
