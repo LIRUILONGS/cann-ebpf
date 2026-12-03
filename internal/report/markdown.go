@@ -27,13 +27,15 @@ type AssetRef struct {
 }
 
 const (
-	mdkNA             = "—"
-	mdkDefaultTitle   = "CANN eBPF 性能报告"
-	mdkFunctionLimit  = 20
-	mdkRuntimeLimit   = 40
-	mdkStackTopLimit  = 15
-	mdkOffCPUTopLimit = 10
-	mdkOpsTopLimit    = 15
+	mdkNA           = "—"
+	mdkDefaultTitle = "CANN eBPF 性能报告"
+	// Aliases of the shared caps in limits.go; keep the local names so the
+	// writing code reads naturally.
+	mdkFunctionLimit  = DefaultTopN
+	mdkRuntimeLimit   = DefaultRuntimeMetricLimit
+	mdkStackTopLimit  = DefaultStackTopN
+	mdkOffCPUTopLimit = DefaultOffCPUTopN
+	mdkOpsTopLimit    = DefaultOpsTopN
 )
 
 // RenderMarkdown renders the report document as Markdown. Sections whose data

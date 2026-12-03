@@ -30,6 +30,12 @@ func Run(opts Options) (result *Result, retErr error) {
 	if err := opts.normalize(); err != nil {
 		return nil, err
 	}
+	// Fail fast on a kernel whose tracepoint layout differs from the one the BPF
+	// object was compiled for. Without this the probes load fine and report
+	// misaligned fields (see docs/KNOWN-LIMITS.md).
+	if err := CheckKernelTracepointLayout(); err != nil {
+		return nil, err
+	}
 	result = &Result{Started: time.Now()}
 	runStart := time.Now()
 	var captureStart, captureStop time.Time

@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"cann-ebpf/internal/report"
 )
 
 // cmdChapters writes one report per observation category plus an index.
@@ -28,7 +30,7 @@ func cmdChapters(args []string) int {
 	title := fs.String("title", "", "report title")
 	slow := fs.Duration("slow-threshold", time.Millisecond, "slow span threshold used by the CDF, heatmap and evidence counters")
 	minDuration := fs.Duration("min-duration", 50*time.Microsecond, "minimum span duration shown on the timeline")
-	topN := fs.Int("top", 15, "maximum number of functions in the TopN chart")
+	topN := fs.Int("top", report.DefaultTopN, "maximum number of functions in the TopN chart")
 	maxSeries := fs.Int("max-series", 1024, "maximum number of metric series embedded per chapter")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "usage: cann-ebpf chapters --input <run> [--metrics M] [--stacks S] [--out DIR] [--format html,md] [--groups a,b] [--images]")
