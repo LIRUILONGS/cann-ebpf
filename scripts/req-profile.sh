@@ -2,9 +2,9 @@
 # 只读：统计 Orinfer 请求画像与 prefix cache 命中率。
 # 数据来源：容器内 /workspace/run/server-clean.log，不触碰服务进程。
 #
-# 用法：CONTAINER=<WORKLOAD_CONTAINER> scripts/req-profile.sh [日志行数，默认 60000]
+# 用法：CANN_EBPF_CONTAINER=<容器名> scripts/req-profile.sh [日志行数，默认 60000]
 set -u
-CONTAINER=${CONTAINER:-<WORKLOAD_CONTAINER>}
+CONTAINER=${CANN_EBPF_CONTAINER:?set CANN_EBPF_CONTAINER to the workload container name}
 LINES=${1:-60000}
 
 docker exec "$CONTAINER" sh -c "tail -n $LINES /workspace/run/server-clean.log" > /tmp/req-profile.log 2>/dev/null

@@ -24,7 +24,6 @@ spec:
     exclude:
       - comm: orinfer
       - cmdline_contains: start-orinfer.sh
-      - container_name: <WORKLOAD_CONTAINER>
 
   target:
     selector: all_matching

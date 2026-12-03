@@ -17,7 +17,6 @@ spec:
       - comm: orinfer
       - cmdline_contains: orinfer
       - cmdline_contains: start-orinfer.sh
-      - container_name: <WORKLOAD_CONTAINER>
     # 只有 Orinfer 要求"必须真的映射了 libascendcl"：vLLM 的 frontend /
     # EngineCore 不一定直接映射该库，对 vllm-ascend 加这条会漏掉进程。
     all:

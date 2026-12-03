@@ -18,7 +18,8 @@
 #           /tmp/ab-<label>-met（Prometheus 采样，含 token 计数）
 set -u
 
-CONTAINER=<WORKLOAD_CONTAINER>
+# 容器名因环境而异：用环境变量覆盖，不要写死在仓库里
+CONTAINER=${CANN_EBPF_CONTAINER:?set CANN_EBPF_CONTAINER to the workload container name}
 START=/workspace/run/start-orinfer.sh
 BACKUP=/workspace/run/start-orinfer.sh.ab-bak
 WAIT=/usr/local/bin/docker
