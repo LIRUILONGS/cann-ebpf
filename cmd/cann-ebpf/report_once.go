@@ -1,13 +1,16 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -102,6 +105,11 @@ func cmdReportOnce(args []string) int {
 	}
 	fmt.Printf("report-once: pids=%s profile=%s duration=%s out=%s\n", strings.Join(pids, ","), *profile, duration.String(), out)
 
+	// One signal context for the whole command: the watcher below forwards it to
+	// the children, and deferring stop keeps the default handler until we return.
+	sigCtx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stopSignals()
+
 	attachArgs := append([]string{"attach"}, pidArgs...)
 	attachArgs = append(attachArgs,
 		"--profile", *profile,
@@ -152,6 +160,20 @@ func cmdReportOnce(args []string) int {
 			return 4
 		}
 	}
+
+	// report-once drives attach and stacks as child processes, so a signal here
+	// must be forwarded: otherwise Ctrl-C kills only this process and leaves the
+	// children attached and mid-capture (no manifest, no summary). Each child
+	// already converts SIGTERM into a graceful stop, so the runs stay sealed.
+	go func() {
+		<-sigCtx.Done()
+		if attachCmd.Process != nil {
+			_ = attachCmd.Process.Signal(syscall.SIGTERM)
+		}
+		if stackCmd != nil && stackCmd.Process != nil {
+			_ = stackCmd.Process.Signal(syscall.SIGTERM)
+		}
+	}()
 
 	attachErr := attachCmd.Wait()
 	if stackCmd != nil {

@@ -5,8 +5,10 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"cann-ebpf/internal/config"
@@ -104,7 +106,11 @@ func cmdAttachTracefs(args []string) int {
 	if *outputDir == "" {
 		*outputDir = filepath.Join("runs", fmt.Sprintf("tracefs-%d-%d", *pid, time.Now().Unix()))
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), *duration+10*time.Second)
+	// Ctrl-C must stop the capture and run teardown, not kill the process.
+	// attach had the same gap; keep every long-running capture path identical.
+	sigCtx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stopSignals()
+	ctx, cancel := context.WithTimeout(sigCtx, *duration+10*time.Second)
 	defer cancel()
 	result, err := tracefs.Run(ctx, specs, tracefs.Options{
 		PID:       *pid,
