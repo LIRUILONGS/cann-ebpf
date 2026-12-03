@@ -154,19 +154,35 @@ cann-ebpf baseline --format json,md,html --dmi --out runs/baseline
 | metrics.jsonl | 189 MB / **1,024 条序列** |
 | 指标来源 | `system` 674、`driver-ebpf` 138、`memnet-ebpf` 109、`npu-smi` 88、`net-ebpf` 15 |
 | HTML 报告 | 11.8 MB（单文件离线） |
-| 算子级 | msprof 原始数据 4.1 GB 已落盘，**未完成导出**（容器停止过快，见下） |
+| 算子级 | **27,684,299 个事件 / 478 s 窗口**（8 个 trace 文件，离线导出后解析） |
 | host span | **0**（uprobe 未匹配到该镜像的 CANN 9.0.1 库布局） |
 
 ![V4 十分钟报告](docs/assets/v4/report-top.png)
+
+算子级 Top（478 s 窗口，8 个 trace 合并）：
+
+| 算子 | 次数 | 累计耗时 | 占比 |
+|---|---:|---:|---:|
+| `AscendCL@aclrtMemcpy` | 978,320 | 154.2 s | 2.09% |
+| `EVENT_WAIT` | 110,820 | 144.3 s | 1.95% |
+| `AscendCL@aclopCompileAndExecute` | 2,632 | 77.4 s | 1.05% |
+| `AscendCL@opCompile` | 2,632 | 77.1 s | 1.04% |
+| `AivKernel` / `Communication` | 41,7xx | 45.3 s | 0.61% |
+
+> `Free`（86.7%）是 msprof 自己插入的区间标记，不是算子，读数时要先排除。
+
+![V4 算子级报告](docs/assets/v4/ops-report.png)
 
 ### 7.4 这次暴露的两个问题（已记录，未在本版修复）
 
 1. **uprobe 库发现依赖 CANN 9.2 路径布局**。vLLM 镜像的库在
    `/usr/local/Ascend/cann-9.0.1/…`，profile 里的路径解析没命中，于是
    `probe_stats.rows = []`、span 为 0；指标采集不受影响。
-2. **msprof 需要优雅退出才能导出**。`docker stop` 会在 msprof 完成导出前
-   把整棵进程树杀掉，只留下 4.1 GB 原始数据。正确做法：先对容器内的 vllm 进程
-   `SIGTERM`，轮询 `msprof_*.json` 出现后再停容器。
+2. **msprof 的导出可以离线补做**。`docker stop` 会在 msprof 完成导出前杀掉进程树，
+   但原始数据仍在盘上；用一次性容器执行
+   `msprof --export=on --output=<raw dir> --summary-format=json`
+   即可把 `PROF_*/` 转成 `mindstudio_profiler_output/msprof_*.json`，**不需要重开窗口**。
+   本次就是这样把 8 个 trace（每个约 1 GB）补出来的。
 
 ## 8. 文档
 

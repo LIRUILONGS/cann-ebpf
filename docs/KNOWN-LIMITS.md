@@ -117,3 +117,21 @@ bpftool btf dump file /sys/kernel/btf/vmlinux | grep -A20 'struct trace_event_ra
 `--profiles-dir` 的搜索路径（`./profiles`、`/opt/cann-ebpf/profiles` …）只用于按名字加载
 profile，不作用于 `--config`。在别的目录下写相对路径会直接 `no such file or directory`。
 
+## 9. msprof 导出可离线补做（重要）
+
+`mindstudio_profiler_output/msprof_*.json` 不是采集时实时写的，而是 msprof 退出时导出的。
+如果进程被强杀（例如 `docker stop` 直接把整棵树带走），只会留下 `PROF_*/` 原始数据。
+
+**不需要重采**：
+
+```bash
+docker run --rm --pull=never --mount type=bind,src=/data/cache,dst=/cache \
+  --entrypoint /bin/bash <cann image> -lc '
+  source /usr/local/Ascend/ascend-toolkit/set_env.sh >/dev/null 2>&1
+  msprof --export=on --output=/cache/msprof-run --summary-format=json'
+```
+
+导出后每个 `PROF_*/` 目录下会出现 `mindstudio_profiler_output/msprof_*.json`。
+`ops` 只认 `<dir>/mindstudio_profiler_output/`，多设备/多 worker 时用软链接把它们汇到
+同一个目录再解析（本次 8 个文件、2,768 万事件，解析耗时约 5 分钟）。
+
