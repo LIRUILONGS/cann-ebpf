@@ -173,7 +173,40 @@ cann-ebpf baseline --format json,md,html --dmi --out runs/baseline
 
 ![V4 算子级报告](docs/assets/v4/ops-report.png)
 
-### 7.4 这次暴露的两个问题（已记录，未在本版修复）
+### 7.4 图表覆盖对比
+
+同一次交付里，有 host span 的 run 与本次 V4 run 的差别，按分组列清楚：
+
+| 分组 | 需要什么 | 本次 V4 | 有 span 的 run |
+|---|---|---|---|
+| `verdicts` 判定与证据 | spans + probe_stats | ✗ | ✓ |
+| `host` 主机侧调用 | uprobe spans | ✗ | ✓ |
+| `blocking` 阻塞 | off-CPU tracepoint | ✗ | ✓ |
+| `submit` 提交路径 | probe_stats + span 参数 | ✗ | ✓ |
+| `stacks` 内核栈 | perf_event | ✗ | ✓ |
+| `device` 设备与链路 | metrics | ✓ | ✓ |
+| `driver` 驱动层 | metrics | ✓ | ✓ |
+| `memnet` 内存与网络 | metrics | ✓ | ✓ |
+| `runtime` 进程与主机 | metrics | ✓ | ✓ |
+| `ops` 算子级 | msprof trace | ✓（离线导出） | ✓ |
+
+覆盖 5/10。缺的 5 组全部依赖 **host span**——那次 attach 传了单个 frontend PID，
+worker 进程没挂上，所以不是图表丢了，而是上游没有数据。
+
+### 7.5 两个已修的问题
+
+1. **`--msprof-trace` 之前根本没生效**：参数进了 `Options`，但 `Build`/`BuildWithMetrics`
+   两条构建路径都没调用 `loadOpsTrace`，`ops_trace` 永远是 nil。已补上，两条路径都有 hook。
+2. **msprof 导出可以离线补做**：`docker stop` 会杀在导出前，但原始数据还在；
+   `msprof --export=on --output=<raw> --summary-format=json` 能补出 8 个 trace，无需重开窗口。
+
+### 7.6 仍未解决的
+
+- **uprobe 只挂了 frontend**：正确做法是 `--all`（`all_matching` 覆盖 8 个 worker），
+  这次用错了参数，导致 span/blocking/submit/verdicts 全部缺失，且**不可事后补**。
+
+### 7.7 未在本版修复的其它问题
+
 
 1. **uprobe 库发现依赖 CANN 9.2 路径布局**。vLLM 镜像的库在
    `/usr/local/Ascend/cann-9.0.1/…`，profile 里的路径解析没命中，于是

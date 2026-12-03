@@ -38,6 +38,12 @@ func BuildWithMetrics(in *diagnose.Input, m *MetricsData, opts Options) (Data, e
 			data.ViewsV2 = buildViewsV2ForData(&data, in, m, opts)
 			data.Warnings = appendOffCPUTruncationWarning(data.Warnings, data.ViewsV2, opts)
 		}
+		if trace, traceWarnings, traceErr := loadOpsTrace(opts.MSPROFTracePath, opts.MSPROFTokens, opts.MSPROFDurUnit); traceErr != nil {
+			data.Warnings = append(data.Warnings, "ops trace: "+traceErr.Error())
+		} else {
+			data.Warnings = append(data.Warnings, traceWarnings...)
+			data.OpsTrace = trace
+		}
 		return data, nil
 	}
 	if m == nil || !m.Available {
@@ -94,6 +100,12 @@ func BuildWithMetrics(in *diagnose.Input, m *MetricsData, opts Options) (Data, e
 	data.HccsResets = buildHccsResets(m)
 	data.DriverDoorbells, data.DriverDoorbellRatio = buildDriverDoorbells(m)
 	data.MemNetCharts = buildMemNetCharts(m)
+	if trace, traceWarnings, traceErr := loadOpsTrace(opts.MSPROFTracePath, opts.MSPROFTokens, opts.MSPROFDurUnit); traceErr != nil {
+		data.Warnings = append(data.Warnings, "ops trace: "+traceErr.Error())
+	} else {
+		data.Warnings = append(data.Warnings, traceWarnings...)
+		data.OpsTrace = trace
+	}
 	return data, nil
 }
 
