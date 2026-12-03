@@ -98,3 +98,22 @@ bpftool btf dump file /sys/kernel/btf/vmlinux | grep -A20 'struct trace_event_ra
 | `blocking_exit` 受开关限制 | 运行中关探针会让深度不归零 | 改为无条件排水 |
 | `--metrics-dcmi-ext` 缺 helper | 中止整个采集 | 降级为跳过 + WARN |
 | `sample --msprof` 空采集 | 报 `completed` 但只有 1 个点 | 改为 `degraded` + 提示 `--msprof-container` |
+
+## 7. `attach-tracefs` 的 manifest 与 `attach` 不同构
+
+`attach` 写 `started_at` / `ended_at` / `segments` / `artifacts`；
+`attach-tracefs` 写的是 `started` / `ended` / `spans` / `events` / `tracefs_root`。
+
+后果：`compare` 只能拿两个 **`attach`** 运行目录做 A/B，传 `attach-tracefs` 的产物会报
+`run window unknown (manifest.json missing or empty)`——字段对不上，不是文件缺失。
+
+这类"同一个 run 契约在不同采集后端长得不一样"的问题，验收方式是：任何消费 manifest 的命令
+（`compare`、`report`、`diagnose`）都要在两种后端上各跑一次。当前 `report`/`diagnose` 已兼容，
+`compare` 未兼容。
+
+## 8. `validate --config` 不参与 profile 目录搜索
+
+`--config` 是**文件路径**，必须给出实际存在的路径（相对当前目录）。
+`--profiles-dir` 的搜索路径（`./profiles`、`/opt/cann-ebpf/profiles` …）只用于按名字加载
+profile，不作用于 `--config`。在别的目录下写相对路径会直接 `no such file or directory`。
+
