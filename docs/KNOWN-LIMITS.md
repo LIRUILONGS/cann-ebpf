@@ -5,31 +5,42 @@
 
 ---
 
-## 1. tracepoint 偏移：已改为运行期注入（CO-RE 仍未做）
+## 1. tracepoint 读取：一个 CO-RE，两个运行期偏移
 
-**现状（2026-12-03 之后）**：`cann.bpf.c` 里不再有 `struct sched_switch_ctx` 之类的手写布局。
-加载器启动时读 `/sys/kernel/tracing/events/<tp>/format`，把字段偏移写进 `tp_offsets_map`，
-BPF 程序用 `bpf_probe_read_kernel(ctx + offset)` 读取。偏移永远来自**正在运行的内核**。
+**已经是 CO-RE 的部分**：`sched/sched_switch`。它在目标机 BTF 里有
+`struct trace_event_raw_sched_switch`，所以 C 侧用 `preserve_access_index` + `bpf_probe_read_kernel`
+读字段，clang 生成 CO-RE relocation，加载时由 cilium/ebpf 按目标内核 BTF 改写偏移。
 
-实测证据（目标机，5.10）：
+**证明方式**：故意给结构体加 8 字节 padding（编译期 `prev_pid` 会变成 32、`next_pid` 64），
+再把加载后的指令 dump 出来：
 
 ```text
-bpftool map dump name tp_offsets_map
-value: 18 00 00 00 38 00 00 00 18 00 00 00 18 00 00 00   # 24 / 56 / 24 / 24
-kernel: prev_pid@24  next_pid@56  sched_process_exit pid@24  futex op@24
+6: (b7) r1 = 24      # prev_pid：目标内核 BTF 的 24，不是编译进去的 32
+14: (b7) r1 = 56     # next_pid：56，不是 64
 ```
 
-`preflight` 增加了 `tracepoint_layout` 检查：如果内核连字段名都没有，直接失败并打印
-tracefs 路径，而不是带着错位偏移去采数据。
+偏移被加载器改写了，说明 relocation 真的生效，而不是"碰巧一样"。
+
+**仍是运行期偏移的部分**：`sched/sched_process_exit` 与 `syscalls/sys_enter_futex`。
+目标机 BTF **没有**这两个 tracepoint 的 payload 结构（`grep 'struct trace_event_raw_*'`
+有 414 个，但不含这两个），CO-RE 无从 relocation。这两个仍由加载器解析 tracefs
+`events/<tp>/format`、把偏移写进 `tp_offsets_map`。
+
+实测（目标机 5.10）：
+
+```text
+tp_offsets_map value: 18 00 00 00 | 38 00 00 00 | 18 00 00 00 | 18 00 00 00   # 24/56/24/24
+```
+
+**为什么不全用 CO-RE**：CO-RE 只能针对 BTF 里存在的类型做 relocation。内核没编进去的
+tracepoint 结构，必须回落到显式偏移——这是内核能力的边界，不是实现偷懒。
 
 **仍然绑定平台的部分**：
 
 1. **uprobe 参数寄存器**：`aclrtMemcpyAsync` 的 size/kind 从 aarch64 的 x3/x4 读。这是
    **用户态 ABI**，不是内核结构布局，CO-RE 帮不上；换架构（x86）需要按 ABI 改常量。
 2. **legacy `struct bpf_map_def`**：`cann.bpf.c` 8 处、`mem_net.bpf.c` 9 处。BTF 风格 `.maps`
-   是纯现代化改造，不影响正确性，但换 libbpf 版本时是已知摩擦点。
-3. **CO-RE 本身**：上面第 1 条说明 tracepoint 已不再需要它；若将来要读 BTF 类型
-   （如 task_struct 字段），仍需 `vmlinux.h` + `BPF_CORE_READ`。
+   是纯现代化改造，不影响正确性。
 
 ## 2. `ops` 需要真实的 msprof trace，不能热采
 

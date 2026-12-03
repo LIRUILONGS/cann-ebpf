@@ -62,8 +62,12 @@ func loadBlockingCollection(main *ebpf.Collection) (*ebpf.Collection, error) {
 			delete(spec.Programs, name)
 		}
 	}
+	// Keep the maps the blocking programs actually reference. tid_state is shared
+	// with the main collection so depth accounting survives; tp_offsets_map carries
+	// the tracepoint field offsets and must exist or the programs fail to load
+	// ("missing map tp_offsets_map").
 	for name := range spec.Maps {
-		if name != "tid_state" {
+		if name != "tid_state" && name != "tp_offsets_map" {
 			delete(spec.Maps, name)
 		}
 	}
