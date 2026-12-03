@@ -4,10 +4,12 @@ import (
 	"fmt"
 	"os"
 	"strings"
+
+	"github.com/cilium/ebpf"
 )
 
 // tracefsRoots is where a running kernel exposes tracepoint metadata. The
-// debugfs path is the older location and still used on 5.10 openEuler.
+// debugfs path is the older location and is still what 5.10 openEuler mounts.
 var tracefsRoots = []string{
 	"/sys/kernel/tracing",
 	"/sys/kernel/debug/tracing",
@@ -26,28 +28,54 @@ func tracepointFormat(tracepoint string) (string, string, error) {
 	return "", "", fmt.Errorf("tracepoint %s not found under %s", tracepoint, strings.Join(tracefsRoots, " or "))
 }
 
-// CheckKernelTracepointLayout verifies that the fields the compiled BPF reads are
-// where it thinks they are. A mismatch means this kernel is not the layout the
-// object was built for; running anyway would report wrong data with no error.
-func CheckKernelTracepointLayout() error {
-	var problems []string
-	for _, expected := range expectedLayouts {
-		text, path, err := tracepointFormat(expected.tracepoint)
-		if err != nil {
-			problems = append(problems, err.Error())
+// loadTracepointOffsets reads the tracefs format files and resolves every field
+// the BPF object needs. A missing tracepoint or field is an error: collecting
+// with a guessed offset would report wrong data.
+func loadTracepointOffsets() (tracepointOffsets, error) {
+	formats := map[string]map[string]int{}
+	var missing []string
+	for _, req := range offsetRequirements {
+		if _, done := formats[req.tracepoint]; done {
 			continue
 		}
-		actual := parseTracepointFormat(text)
-		for _, problem := range layoutMismatches(expected, actual) {
-			problems = append(problems, fmt.Sprintf("%s (%s)", problem, path))
+		text, _, err := tracepointFormat(req.tracepoint)
+		if err != nil {
+			missing = append(missing, err.Error())
+			continue
 		}
+		formats[req.tracepoint] = parseTracepointFormat(text)
 	}
-	if len(problems) == 0 {
-		return nil
+	offsets, problems := resolveOffsets(formats)
+	problems = append(missing, problems...)
+	if len(problems) > 0 {
+		return offsets, fmt.Errorf("cannot determine tracepoint offsets for this kernel: %s",
+			strings.Join(problems, "; "))
 	}
-	return fmt.Errorf(
-		"kernel tracepoint layout does not match the compiled BPF object; refusing to collect "+
-			"wrong data. Rebuild the BPF object for this kernel, or port it to CO-RE "+
-			"(see docs/KNOWN-LIMITS.md). Details:\n  - %s",
-		strings.Join(problems, "\n  - "))
+	return offsets, nil
+}
+
+// configureTracepointOffsets writes the offsets into the BPF map before the
+// tracepoint programs run.
+func configureTracepointOffsets(coll *ebpf.Collection) error {
+	offsets, err := loadTracepointOffsets()
+	if err != nil {
+		return err
+	}
+	m, ok := coll.Maps["tp_offsets_map"]
+	if !ok {
+		return fmt.Errorf("BPF object has no tp_offsets_map; rebuild internal/probes/bpf/cann.bpf.c")
+	}
+	var key uint32
+	if err := m.Put(&key, &offsets); err != nil {
+		return fmt.Errorf("write tp_offsets_map: %w", err)
+	}
+	return nil
+}
+
+// CheckKernelTracepointLayout reports whether this kernel exposes every field the
+// BPF object reads. preflight calls it so an unsupported kernel is rejected before
+// any probe is attached.
+func CheckKernelTracepointLayout() error {
+	_, err := loadTracepointOffsets()
+	return err
 }

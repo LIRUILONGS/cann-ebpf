@@ -5,34 +5,31 @@
 
 ---
 
-## 1. tracepoint 偏移写死，未做 CO-RE
+## 1. tracepoint 偏移：已改为运行期注入（CO-RE 仍未做）
 
-**现状**：`internal/probes/bpf/cann.bpf.c` 里读 tracepoint 参数用的是硬编码偏移，
-例如 `prev_pid@24`、`next_pid@56`、futex `op@24`。这些数字来自 **5.10 aarch64** 的
-`struct trace_event_raw_sched_switch` / `raw_syscalls_sys_enter` 布局。
+**现状（2026-12-03 之后）**：`cann.bpf.c` 里不再有 `struct sched_switch_ctx` 之类的手写布局。
+加载器启动时读 `/sys/kernel/tracing/events/<tp>/format`，把字段偏移写进 `tp_offsets_map`，
+BPF 程序用 `bpf_probe_read_kernel(ctx + offset)` 读取。偏移永远来自**正在运行的内核**。
 
-**为什么是问题**：6.x 内核的 tracepoint 结构字段、顺序、类型（如 `prev_state` 变成
-`unsigned int`、新增字段与 padding）都可能变；偏移错了不会报错，只会读到**错位数据**，
-甚至被 verifier 拒绝。当前目标机是 5.10（openEuler 22.03），所以能工作，但**换内核就不可信**。
+实测证据（目标机，5.10）：
 
-**怎么验证**（换机器时必须先做）：
-
-```bash
-cat /sys/kernel/tracing/events/sched/sched_switch/format
-cat /sys/kernel/tracing/events/syscalls/sys_enter_futex/format
-bpftool btf dump file /sys/kernel/btf/vmlinux | grep -A20 'struct trace_event_raw_sched_switch'
+```text
+bpftool map dump name tp_offsets_map
+value: 18 00 00 00 38 00 00 00 18 00 00 00 18 00 00 00   # 24 / 56 / 24 / 24
+kernel: prev_pid@24  next_pid@56  sched_process_exit pid@24  futex op@24
 ```
 
-`format` 文件里每个字段的 `offset:N` 就是运行期真实偏移。
+`preflight` 增加了 `tracepoint_layout` 检查：如果内核连字段名都没有，直接失败并打印
+tracefs 路径，而不是带着错位偏移去采数据。
 
-**怎么迁移**：两条路，优先级从高到低：
+**仍然绑定平台的部分**：
 
-1. **CO-RE**：引入 `vmlinux.h` + `BPF_CORE_READ` / `__builtin_preserve_access_index`，
-   把 legacy `struct bpf_map_def` 换成 BTF 风格 `.maps`。这是一次性投入、长期正确。
-2. **加载期回填**：启动时解析 tracefs `format` 文件拿到偏移，通过 `.rodata` 或 map 传给 BPF 程序。
-   改动小，但仍然要维护解析器。
-
-现状属于"能跑但不该跨内核复用"，任何换内核的验收都必须重跑上面两条命令。
+1. **uprobe 参数寄存器**：`aclrtMemcpyAsync` 的 size/kind 从 aarch64 的 x3/x4 读。这是
+   **用户态 ABI**，不是内核结构布局，CO-RE 帮不上；换架构（x86）需要按 ABI 改常量。
+2. **legacy `struct bpf_map_def`**：`cann.bpf.c` 8 处、`mem_net.bpf.c` 9 处。BTF 风格 `.maps`
+   是纯现代化改造，不影响正确性，但换 libbpf 版本时是已知摩擦点。
+3. **CO-RE 本身**：上面第 1 条说明 tracepoint 已不再需要它；若将来要读 BTF 类型
+   （如 task_struct 字段），仍需 `vmlinux.h` + `BPF_CORE_READ`。
 
 ## 2. `ops` 需要真实的 msprof trace，不能热采
 

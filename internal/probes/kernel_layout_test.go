@@ -1,7 +1,6 @@
 package probes
 
 import (
-	"strings"
 	"testing"
 )
 
@@ -34,38 +33,41 @@ func TestParseTracepointFormat(t *testing.T) {
 	}
 }
 
-func TestLayoutMismatchDetected(t *testing.T) {
-	expected := layoutExpectation{
-		tracepoint: "sched/sched_switch",
-		fields:     map[int][]string{24: {"prev_pid"}, 56: {"next_pid"}},
+func TestResolveOffsetsFromRealFormats(t *testing.T) {
+	// Field names and offsets copied from a 5.10 openEuler kernel.
+	formats := map[string]map[string]int{
+		"sched/sched_switch":       {"prev_pid": 24, "next_pid": 56},
+		"sched/sched_process_exit": {"pid": 24},
+		"syscalls/sys_enter_futex": {"op": 24},
+	}
+	offsets, problems := resolveOffsets(formats)
+	if len(problems) != 0 {
+		t.Fatalf("5.10 formats must resolve, got %v", problems)
+	}
+	if offsets.SchedPrevPID != 24 || offsets.SchedNextPID != 56 ||
+		offsets.SchedExitPID != 24 || offsets.FutexOp != 24 {
+		t.Fatalf("offsets = %+v", offsets)
 	}
 
-	if problems := layoutMismatches(expected, parseTracepointFormat(schedSwitchFormat510)); len(problems) != 0 {
-		t.Fatalf("5.10 layout must match, got %v", problems)
+	// A kernel that renamed or moved a field must be reported, not guessed.
+	moved := map[string]map[string]int{
+		"sched/sched_switch":       {"prev_pid": 32, "next_pid": 56},
+		"sched/sched_process_exit": {"pid": 24},
+		"syscalls/sys_enter_futex": {"op": 24},
+	}
+	offsets, problems = resolveOffsets(moved)
+	if len(problems) != 0 {
+		t.Fatalf("moved offsets are still resolvable (that is the point), got %v", problems)
+	}
+	if offsets.SchedPrevPID != 32 {
+		t.Errorf("offset should come from the kernel, got %d", offsets.SchedPrevPID)
 	}
 
-	// 6.x moved the fields; the check must say so instead of passing silently.
-	moved := strings.Replace(schedSwitchFormat510, "offset:24;", "offset:32;", 1)
-	problems := layoutMismatches(expected, parseTracepointFormat(moved))
-	if len(problems) != 1 || !strings.Contains(problems[0], "prev_pid") {
-		t.Fatalf("a shifted field must be reported, got %v", problems)
+	missing := map[string]map[string]int{
+		"sched/sched_switch": {"prev_pid": 24},
 	}
-	if !strings.Contains(problems[0], "at offset 32") || !strings.Contains(problems[0], "expects offset 24") {
-		t.Errorf("message should carry both offsets: %q", problems[0])
-	}
-}
-
-func TestLayoutMissingFieldDetected(t *testing.T) {
-	expected := layoutExpectation{
-		tracepoint: "raw_syscalls/sys_enter",
-		fields:     map[int][]string{8: {"id", "__syscall_nr"}, 16: {"args"}},
-	}
-	// 5.10 calls the syscall number "id"; both names must satisfy the check.
-	if problems := layoutMismatches(expected, map[string]int{"id": 8, "args": 16}); len(problems) != 0 {
-		t.Fatalf("id@8 must be accepted as __syscall_nr@8: %v", problems)
-	}
-	problems := layoutMismatches(expected, map[string]int{"id": 8})
-	if len(problems) != 1 || !strings.Contains(problems[0], "args") {
-		t.Fatalf("missing field must be reported, got %v", problems)
+	_, problems = resolveOffsets(missing)
+	if len(problems) < 3 {
+		t.Fatalf("missing tracepoints/fields must all be reported, got %v", problems)
 	}
 }

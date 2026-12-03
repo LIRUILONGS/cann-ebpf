@@ -100,6 +100,11 @@ func Run(opts Options) (result *Result, retErr error) {
 		return nil, err
 	}
 	defer collection.Close()
+	// Push this kernel's tracepoint field offsets into the BPF map before the
+	// tracepoint programs run; the C side carries no layout assumptions.
+	if err := configureTracepointOffsets(collection); err != nil {
+		return result, err
+	}
 	if err := configureProbeMaps(collection, opts.Profile, uint64(opts.MinDuration)); err != nil {
 		return result, err
 	}
