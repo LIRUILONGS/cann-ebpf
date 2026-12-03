@@ -161,6 +161,9 @@ go build -buildvcs=false -trimpath -o dist/cann-ebpf-linux-arm64 ./cmd/cann-ebpf
 后其它目录下找不到 profile 会报错。把二进制和 profiles 一起装上：
 
 ```bash
+# 重新编译 eBPF 对象（改了 .c 才需要）
+sh scripts/build-bpf.sh
+
 install -m 0755 cann-ebpf-linux-arm64 /usr/local/bin/cann-ebpf
 mkdir -p /opt/cann-ebpf/profiles
 cp profiles/*.yaml /opt/cann-ebpf/profiles/

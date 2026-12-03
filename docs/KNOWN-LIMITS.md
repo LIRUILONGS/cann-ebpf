@@ -35,12 +35,18 @@ tp_offsets_map value: 18 00 00 00 | 38 00 00 00 | 18 00 00 00 | 18 00 00 00   # 
 **为什么不全用 CO-RE**：CO-RE 只能针对 BTF 里存在的类型做 relocation。内核没编进去的
 tracepoint 结构，必须回落到显式偏移——这是内核能力的边界，不是实现偷懒。
 
+**map 定义已全部改为 BTF 风格**：`cann.bpf.c` 8 个、`mem_net.bpf.c` 8 个，`struct bpf_map_def`
+已删除。键值类型只写一次，大小由类型推导，结构体改动不会再留下过期的 `key_size`。
+
 **仍然绑定平台的部分**：
 
 1. **uprobe 参数寄存器**：`aclrtMemcpyAsync` 的 size/kind 从 aarch64 的 x3/x4 读。这是
-   **用户态 ABI**，不是内核结构布局，CO-RE 帮不上；换架构（x86）需要按 ABI 改常量。
-2. **legacy `struct bpf_map_def`**：`cann.bpf.c` 8 处、`mem_net.bpf.c` 9 处。BTF 风格 `.maps`
-   是纯现代化改造，不影响正确性。
+   **用户态 ABI**，不是内核结构布局，CO-RE 帮不上。现在寄存器槽位集中在一处
+   （`REG_ARG` / `ARG_MEMCPY_SIZE` / `ARG_MEMCPY_KIND`），并且文件顶部有
+   `#if !defined(__TARGET_ARCH_arm64) #error`：换架构会**编译失败**，而不是读出错误的寄存器。
+2. **构建参数**：clang 不会给 BPF 目标自动定义 `__TARGET_ARCH_arm64`，必须显式
+   `-D__TARGET_ARCH_arm64`，且必须 `-g`（BTF / CO-RE 需要）。已固化为
+   `scripts/build-bpf.sh`，避免靠记忆。
 
 ## 2. `ops` 需要真实的 msprof trace，不能热采
 
