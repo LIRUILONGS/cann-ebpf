@@ -24,7 +24,7 @@ func cmdReport(args []string) int {
 	title := fs.String("title", "", "report title")
 	minDuration := fs.Duration("min-duration", 50*time.Microsecond, "minimum span duration shown on the timeline")
 	slowThreshold := fs.Duration("slow-threshold", time.Millisecond, "slow span threshold used by the CDF, heatmap and evidence counters")
-	topN := fs.Int("top", 15, "maximum number of functions in the TopN chart")
+	topN := fs.Int("top", report.DefaultTopN, "maximum number of functions in the TopN chart")
 	maxLanes := fs.Int("max-lanes", 64, "maximum number of TID lanes embedded in the timeline")
 	maxSpans := fs.Int("max-spans", attachReportDefaultMaxSpans, "maximum scatter points embedded in the HTML; 0 keeps all spans")
 	bucketCount := fs.Int("buckets", 160, "number of time buckets used by the heatmap and device busy chart")

@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"cann-ebpf/internal/preflight"
+	"cann-ebpf/internal/probes"
 )
 
 // cmdPreflight is a read-only environment gate. It exits 4 when a fatal
@@ -17,6 +18,21 @@ func cmdPreflight(args []string) int {
 		return 2
 	}
 	report := preflight.Evaluate(preflight.Collect())
+	// The BPF object carries hand-written tracepoint offsets. Check them against
+	// this kernel here, where it is read-only and cheap, instead of discovering a
+	// mismatch as odd numbers in a report hours later.
+	if err := probes.CheckKernelTracepointLayout(); err != nil {
+		check := preflight.Check{Name: "tracepoint_layout", Status: preflight.StatusFail, Detail: err.Error()}
+		report.Checks = append(report.Checks, check)
+		report.Failed++
+		report.Fatal = true
+	} else {
+		report.Checks = append(report.Checks, preflight.Check{
+			Name: "tracepoint_layout", Status: preflight.StatusPass,
+			Detail: "compiled BPF offsets match this kernel's tracefs format",
+		})
+		report.Passed++
+	}
 	if *jsonOut {
 		writeJSON(report)
 		return report.ExitCode()
