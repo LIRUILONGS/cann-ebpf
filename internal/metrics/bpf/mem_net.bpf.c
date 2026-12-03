@@ -37,6 +37,22 @@ typedef unsigned int __u32;
 typedef signed int __s32;
 typedef unsigned long long __u64;
 
+/* BTF-style map definitions.
+ *
+ * These replace the legacy `struct bpf_map_def` tables: key/value types are
+ * declared once and sizes are derived from them, so a struct change cannot leave
+ * a stale key_size behind. The loader reads the types from .BTF.
+ */
+/* Uprobe argument ABI (see the same note in internal/probes/bpf/cann.bpf.c). */
+#if !defined(__TARGET_ARCH_arm64)
+#error "uprobe argument registers are hardcoded for aarch64 AAPCS64 (x0-x7); port the ARG_* table before building for another architecture"
+#endif
+
+#define REG_ARG(regs, n) ((regs)->regs[(n)])
+
+#define __uint(name, val) int (*name)[val]
+#define __type(name, val) typeof(val) *name
+
 #define SEC(name) __attribute__((section(name), used))
 #define __always_inline inline __attribute__((always_inline))
 #define BPF_ANY 0
@@ -92,13 +108,6 @@ typedef unsigned long long __u64;
 #define MEMCPY_D2H 2
 #define MEMCPY_D2D 3
 
-struct bpf_map_def {
-	__u32 type;
-	__u32 key_size;
-	__u32 value_size;
-	__u32 max_entries;
-	__u32 map_flags;
-};
 
 /* arm64 struct pt_regs: regs[31] then sp, pc, pstate. */
 struct arm64_pt_regs {
@@ -113,12 +122,12 @@ struct arm64_pt_regs {
 /* Presence map for the target thread-group ids. Same shape and purpose as
  * cann.bpf.c: probes are attached system-wide once per symbol and filtered
  * here, so attach cost does not scale with worker count. */
-struct bpf_map_def SEC("maps") target_pids = {
-	.type = BPF_MAP_TYPE_HASH,
-	.key_size = sizeof(__u32),
-	.value_size = sizeof(__u8),
-	.max_entries = MEMNET_MAX_TARGET_PIDS,
-};
+struct {
+	__uint(type, BPF_MAP_TYPE_HASH);
+	__uint(max_entries, MEMNET_MAX_TARGET_PIDS);
+	__type(key, __u32);
+	__type(value, __u8);
+} target_pids SEC(".maps");
 
 /* Aggregate key. Kept small and fixed so the hash stays cheap at 14k/s. */
 struct agg_key {
@@ -133,12 +142,12 @@ struct agg_value {
 	__u64 bytes;
 };
 
-struct bpf_map_def SEC("maps") agg = {
-	.type = BPF_MAP_TYPE_HASH,
-	.key_size = sizeof(struct agg_key),
-	.value_size = sizeof(struct agg_value),
-	.max_entries = MEMNET_MAX_AGG,
-};
+struct {
+	__uint(type, BPF_MAP_TYPE_HASH);
+	__uint(max_entries, MEMNET_MAX_AGG);
+	__type(key, struct agg_key);
+	__type(value, struct agg_value);
+} agg SEC(".maps");
 
 /* Latency histograms share the agg key. DRIVER_HIST_BUCKETS style. */
 struct hist_value {
@@ -147,30 +156,30 @@ struct hist_value {
 	__u64 count;
 };
 
-struct bpf_map_def SEC("maps") hist = {
-	.type = BPF_MAP_TYPE_HASH,
-	.key_size = sizeof(struct agg_key),
-	.value_size = sizeof(struct hist_value),
-	.max_entries = 16384,
-};
+struct {
+	__uint(type, BPF_MAP_TYPE_HASH);
+	__uint(max_entries, 16384);
+	__type(key, struct agg_key);
+	__type(value, struct hist_value);
+} hist SEC(".maps");
 
 /* Per-thread entry timestamp for latency probes. Keyed by tid (kernel pid),
  * not tgid, because entry/exit always run on the same thread. */
-struct bpf_map_def SEC("maps") inflight = {
-	.type = BPF_MAP_TYPE_HASH,
-	.key_size = sizeof(__u32),
-	.value_size = sizeof(__u64),
-	.max_entries = MEMNET_MAX_INFLIGHT,
-};
+struct {
+	__uint(type, BPF_MAP_TYPE_HASH);
+	__uint(max_entries, MEMNET_MAX_INFLIGHT);
+	__type(key, __u32);
+	__type(value, __u64);
+} inflight SEC(".maps");
 
 /* Size histogram buckets for memcpy / alloc. Fixed log-ish buckets cover
  * the measured range (4B..8MB) without a log() helper call per event. */
-struct bpf_map_def SEC("maps") size_hist = {
-	.type = BPF_MAP_TYPE_HASH,
-	.key_size = sizeof(struct agg_key),
-	.value_size = sizeof(struct hist_value),
-	.max_entries = 8192,
-};
+struct {
+	__uint(type, BPF_MAP_TYPE_HASH);
+	__uint(max_entries, 8192);
+	__type(key, struct agg_key);
+	__type(value, struct hist_value);
+} size_hist SEC(".maps");
 
 struct memnet_stats {
 	__u64 entries;
@@ -180,12 +189,12 @@ struct memnet_stats {
 	__u64 missing_inflight;
 };
 
-struct bpf_map_def SEC("maps") stats = {
-	.type = BPF_MAP_TYPE_ARRAY,
-	.key_size = sizeof(__u32),
-	.value_size = sizeof(struct memnet_stats),
-	.max_entries = MEMNET_MAX_PROBES,
-};
+struct {
+	__uint(type, BPF_MAP_TYPE_ARRAY);
+	__uint(max_entries, MEMNET_MAX_PROBES);
+	__type(key, __u32);
+	__type(value, struct memnet_stats);
+} stats SEC(".maps");
 
 /* cfg[0].enabled gates the whole object; cfg[1] holds per-argument ABI
  * verification flags so an unverified size register is never read. Same
@@ -204,12 +213,12 @@ struct memnet_cfg {
 #define MEMNET_CFG_KEY 0
 #define MEMNET_ABI_KEY 1
 
-struct bpf_map_def SEC("maps") cfg = {
-	.type = BPF_MAP_TYPE_ARRAY,
-	.key_size = sizeof(__u32),
-	.value_size = sizeof(struct memnet_cfg),
-	.max_entries = 2,
-};
+struct {
+	__uint(type, BPF_MAP_TYPE_ARRAY);
+	__uint(max_entries, 2);
+	__type(key, __u32);
+	__type(value, struct memnet_cfg);
+} cfg SEC(".maps");
 
 /* ---------- helpers ---------- */
 
@@ -249,17 +258,17 @@ static __always_inline __u64 read_arg(void *ctx, __s32 index)
 
 	switch (index) {
 	case 0:
-		return regs->regs[0];
+		return REG_ARG(regs, 0);
 	case 1:
-		return regs->regs[1];
+		return REG_ARG(regs, 1);
 	case 2:
-		return regs->regs[2];
+		return REG_ARG(regs, 2);
 	case 3:
-		return regs->regs[3];
+		return REG_ARG(regs, 3);
 	case 4:
-		return regs->regs[4];
+		return REG_ARG(regs, 4);
 	case 5:
-		return regs->regs[5];
+		return REG_ARG(regs, 5);
 	default:
 		return 0;
 	}
@@ -421,12 +430,12 @@ struct inflight_value {
 	__u64 arg1; /* kind / policy / type */
 };
 
-struct bpf_map_def SEC("maps") inflight_args = {
-	.type = BPF_MAP_TYPE_HASH,
-	.key_size = sizeof(__u32),
-	.value_size = sizeof(struct inflight_value),
-	.max_entries = MEMNET_MAX_INFLIGHT,
-};
+struct {
+	__uint(type, BPF_MAP_TYPE_HASH);
+	__uint(max_entries, MEMNET_MAX_INFLIGHT);
+	__type(key, __u32);
+	__type(value, struct inflight_value);
+} inflight_args SEC(".maps");
 
 static __always_inline int lat_enter(__u32 group, void *ctx, __s32 a0,
 				     __s32 a1)

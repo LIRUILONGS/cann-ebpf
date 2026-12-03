@@ -6,6 +6,15 @@ typedef unsigned char __u8;
 typedef unsigned int __u32;
 typedef unsigned long long __u64;
 
+/* BTF-style map definitions.
+ *
+ * These replace the legacy `struct bpf_map_def` tables: key/value types are
+ * declared once and sizes are derived from them, so a struct change cannot leave
+ * a stale key_size behind. The loader reads the types from .BTF.
+ */
+#define __uint(name, val) int (*name)[val]
+#define __type(name, val) typeof(val) *name
+
 #define SEC(name) __attribute__((section(name), used))
 #define __always_inline inline __attribute__((always_inline))
 #define BPF_ANY 0
@@ -15,13 +24,6 @@ typedef unsigned long long __u64;
 #define BPF_MAP_TYPE_RINGBUF 27
 #define MAX_FUNCTIONS 64
 
-struct bpf_map_def {
-	__u32 type;
-	__u32 key_size;
-	__u32 value_size;
-	__u32 max_entries;
-	__u32 map_flags;
-};
 
 struct inflight_key {
 	__u32 pid;
@@ -157,6 +159,20 @@ struct trace_event_raw_sched_switch {
 	char __data[0];
 } __attribute__((preserve_access_index));
 
+/* Uprobe argument ABI.
+ *
+ * Uprobe arguments arrive in the calling convention's registers, which is user
+ * ABI and therefore outside what CO-RE can describe. Keep the mapping in one
+ * place and fail the build for architectures that were never verified.
+ */
+#if !defined(__TARGET_ARCH_arm64)
+#error "uprobe argument registers are hardcoded for aarch64 AAPCS64 (x0-x7); port the ARG_* table before building for another architecture"
+#endif
+
+#define REG_ARG(regs, n) ((regs)->regs[(n)])
+#define ARG_MEMCPY_SIZE 3 /* aclrtMemcpyAsync(dst, destMax, src, count, kind, stream) */
+#define ARG_MEMCPY_KIND 4
+
 struct tp_offsets {
 	__u32 sched_prev_pid;
 	__u32 sched_next_pid;
@@ -164,12 +180,12 @@ struct tp_offsets {
 	__u32 futex_op;
 };
 
-struct bpf_map_def SEC("maps") tp_offsets_map = {
-	.type = BPF_MAP_TYPE_ARRAY,
-	.key_size = sizeof(__u32),
-	.value_size = sizeof(struct tp_offsets),
-	.max_entries = 1,
-};
+struct {
+	__uint(type, BPF_MAP_TYPE_ARRAY);
+	__uint(max_entries, 1);
+	__type(key, __u32);
+	__type(value, struct tp_offsets);
+} tp_offsets_map SEC(".maps");
 
 
 /* futex command values; FUTEX_PRIVATE_FLAG/CLOCK_REALTIME are masked off. */
@@ -179,56 +195,56 @@ struct bpf_map_def SEC("maps") tp_offsets_map = {
 #define FUTEX_WAIT_REQUEUE_PI 11
 
 
-struct bpf_map_def SEC("maps") events = {
-	.type = BPF_MAP_TYPE_RINGBUF,
-	.max_entries = 8 * 1024 * 1024,
-};
+struct {
+	__uint(type, BPF_MAP_TYPE_RINGBUF);
+	__uint(max_entries, 8 * 1024 * 1024);
+} events SEC(".maps");
 
-struct bpf_map_def SEC("maps") inflight = {
-	.type = BPF_MAP_TYPE_HASH,
-	.key_size = sizeof(struct inflight_key),
-	.value_size = sizeof(struct inflight_value),
-	.max_entries = 65536,
-};
+struct {
+	__uint(type, BPF_MAP_TYPE_HASH);
+	__uint(max_entries, 65536);
+	__type(key, struct inflight_key);
+	__type(value, struct inflight_value);
+} inflight SEC(".maps");
 
-struct bpf_map_def SEC("maps") probe_cfg = {
-	.type = BPF_MAP_TYPE_ARRAY,
-	.key_size = sizeof(__u32),
-	.value_size = sizeof(struct probe_cfg),
-	.max_entries = MAX_FUNCTIONS,
-};
+struct {
+	__uint(type, BPF_MAP_TYPE_ARRAY);
+	__uint(max_entries, MAX_FUNCTIONS);
+	__type(key, __u32);
+	__type(value, struct probe_cfg);
+} probe_cfg SEC(".maps");
 
-struct bpf_map_def SEC("maps") probe_stats = {
-	.type = BPF_MAP_TYPE_ARRAY,
-	.key_size = sizeof(__u32),
-	.value_size = sizeof(struct probe_stats),
-	.max_entries = MAX_FUNCTIONS,
-};
+struct {
+	__uint(type, BPF_MAP_TYPE_ARRAY);
+	__uint(max_entries, MAX_FUNCTIONS);
+	__type(key, __u32);
+	__type(value, struct probe_stats);
+} probe_stats SEC(".maps");
 
-struct bpf_map_def SEC("maps") blocking_cfg = {
-	.type = BPF_MAP_TYPE_ARRAY,
-	.key_size = sizeof(__u32),
-	.value_size = sizeof(struct blocking_cfg),
-	.max_entries = 1,
-};
+struct {
+	__uint(type, BPF_MAP_TYPE_ARRAY);
+	__uint(max_entries, 1);
+	__type(key, __u32);
+	__type(value, struct blocking_cfg);
+} blocking_cfg SEC(".maps");
 
-struct bpf_map_def SEC("maps") tid_state = {
-	.type = BPF_MAP_TYPE_HASH,
-	.key_size = sizeof(__u32),
-	.value_size = sizeof(struct tid_state),
-	.max_entries = 8192,
-};
+struct {
+	__uint(type, BPF_MAP_TYPE_HASH);
+	__uint(max_entries, 8192);
+	__type(key, __u32);
+	__type(value, struct tid_state);
+} tid_state SEC(".maps");
 
 /* Target thread-group ids. Uprobes are attached once system-wide per library
  * symbol (instead of once per target pid) and filtered here; this keeps the
  * number of perf events / teardown cost independent of the worker count.
  */
-struct bpf_map_def SEC("maps") target_pids = {
-	.type = BPF_MAP_TYPE_HASH,
-	.key_size = sizeof(__u32),
-	.value_size = sizeof(__u8),
-	.max_entries = 4096,
-};
+struct {
+	__uint(type, BPF_MAP_TYPE_HASH);
+	__uint(max_entries, 4096);
+	__type(key, __u32);
+	__type(value, __u8);
+} target_pids SEC(".maps");
 
 static void *(*bpf_map_lookup_elem)(void *map, const void *key) = (void *)1;
 static long (*bpf_map_update_elem)(void *map, const void *key,
@@ -352,8 +368,13 @@ static __always_inline int on_entry(__u32 func_id, void *ctx)
 	 */
 	if (func_id == FUNC_ACLRT_MEMCPY_ASYNC || func_id == FUNC_RT_MEMCPY_ASYNC) {
 		struct arm64_user_regs *regs = (struct arm64_user_regs *)ctx;
-		value.size = regs->regs[3];
-		value.kind = (__u32)regs->regs[4];
+		/* aarch64 user ABI: x3 = count, x4 = kind. This is not a kernel struct,
+		 * so CO-RE cannot relocate it; the slots are named in one place and the
+		 * build fails on another architecture instead of reading the wrong
+		 * register.
+		 */
+		value.size = REG_ARG(regs, ARG_MEMCPY_SIZE);
+		value.kind = (__u32)REG_ARG(regs, ARG_MEMCPY_KIND);
 	}
 	struct probe_stats *stats = stats_value(func_id);
 	struct probe_cfg *cfg = cfg_value(func_id);

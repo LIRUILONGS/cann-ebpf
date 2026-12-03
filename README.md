@@ -28,6 +28,9 @@
 ## 2. 安装
 
 ```bash
+# 重新编译 eBPF 对象（改了 .c 才需要）
+sh scripts/build-bpf.sh
+
 install -m 0755 cann-ebpf-linux-arm64 /usr/local/bin/cann-ebpf
 mkdir -p /opt/cann-ebpf/profiles
 cp profiles/*.yaml /opt/cann-ebpf/profiles/
