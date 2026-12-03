@@ -125,7 +125,50 @@ cann-ebpf baseline --format json,md,html --dmi --out runs/baseline
 
 产出整机拓扑（NUMA × CPU/内存 × NPU/网卡 × HCCS 连线）与部件清单；序列号与 MAC 默认脱敏。
 
-## 7. 文档
+## 7. 实测基线（2026-12-03）
+
+一次完整的现场交付记录，便于复现与对比。
+
+### 7.1 环境
+
+| 项 | 值 |
+|---|---|
+| 机器 | 8 × Ascend 910B2（单机 8 卡），NUMA 8 节点 / 192 核 |
+| 系统 | openEuler 22.03 SP1，kernel `5.10.0-136.…aarch64` |
+| CANN | 9.2.0（Orinfer 容器）、9.0.1（vLLM 镜像） |
+| 驱动 / 固件 | 25.2.1 / 7.7.0.9.220 |
+| 推理引擎 A | **Orinfer**，`DeepSeek-V4.1-Flash-1017-Orinfer-A2-W4A8`，`127.0.0.1:8000` |
+| 推理引擎 B | **vLLM-Ascend `v0.23.0rc1-nonroot`**，`DeepSeek-V4-Flash-w8a8-mtp`（280 GB），TP=8 + EP，MTP 1 token，1M 上下文，`127.0.0.1:8905` |
+
+### 7.2 测试方法
+
+10 分钟窗口，vLLM 在 **msprof 接管下**启动
+（`--task-time=l1 --aic-mode=task-based --aic-metrics=PipeUtilization`），
+并发 4 路短请求持续压测，同时 `attach` + `stacks` 采集。
+
+### 7.3 结果
+
+| 项 | 值 |
+|---|---|
+| 采集窗口 | 599.7 s |
+| metrics.jsonl | 189 MB / **1,024 条序列** |
+| 指标来源 | `system` 674、`driver-ebpf` 138、`memnet-ebpf` 109、`npu-smi` 88、`net-ebpf` 15 |
+| HTML 报告 | 11.8 MB（单文件离线） |
+| 算子级 | msprof 原始数据 4.1 GB 已落盘，**未完成导出**（容器停止过快，见下） |
+| host span | **0**（uprobe 未匹配到该镜像的 CANN 9.0.1 库布局） |
+
+![V4 十分钟报告](docs/assets/v4/report-top.png)
+
+### 7.4 这次暴露的两个问题（已记录，未在本版修复）
+
+1. **uprobe 库发现依赖 CANN 9.2 路径布局**。vLLM 镜像的库在
+   `/usr/local/Ascend/cann-9.0.1/…`，profile 里的路径解析没命中，于是
+   `probe_stats.rows = []`、span 为 0；指标采集不受影响。
+2. **msprof 需要优雅退出才能导出**。`docker stop` 会在 msprof 完成导出前
+   把整棵进程树杀掉，只留下 4.1 GB 原始数据。正确做法：先对容器内的 vllm 进程
+   `SIGTERM`，轮询 `msprof_*.json` 出现后再停容器。
+
+## 8. 文档
 
 - [docs/COMMANDS.md](docs/COMMANDS.md)：18 个命令、参数、采集方式与权限、已知限制
 - [docs/OBSERVATION-CATEGORIES.md](docs/OBSERVATION-CATEGORIES.md)：9 个分组的口径与导出方式
@@ -135,7 +178,7 @@ cann-ebpf baseline --format json,md,html --dmi --out runs/baseline
 - [docs/KNOWN-LIMITS.md](docs/KNOWN-LIMITS.md)：已知限制与技术债（含换内核的 CO-RE 验收步骤）
 - [docs/OBSERVABILITY-FRAMEWORK.md](docs/OBSERVABILITY-FRAMEWORK.md)：观测框架与判定阈值
 
-## 8. 已知边界
+## 9. 已知边界
 
 - **采样不等于计数**：span 走 ring buffer 会丢；调用次数只认 `probe_stats.json` 的 entries。
 - **host 耗时不是算子耗时**：uprobe 只看到 API 进出，不含 AI Core 执行。
