@@ -115,38 +115,31 @@ struct tid_state {
 	__u32 pad;
 };
 
-/* Tracepoint context layout for tracepoint/sched/sched_switch. Offsets are
- * fixed by the kernel tracepoint format and are valid on 5.10 aarch64:
- * prev_pid at 24, next_pid at 56.
+/* Tracepoint payloads are read through offsets supplied by the loader, not
+ * through hand-written struct layouts.
+ *
+ * The previous version declared struct sched_switch_ctx / sched_exit_ctx /
+ * futex_enter_ctx with fixed layouts taken from 5.10 aarch64. That is correct on
+ * exactly one kernel: on any other kernel the fields move, the probes still load
+ * and the numbers are silently wrong. Go parses
+ * /sys/kernel/tracing/events/<tp>/format at start-up and fills this map, so the
+ * offsets always come from the kernel that is actually running
+ * (see internal/probes/kernel_layout.go).
  */
-struct sched_switch_ctx {
-	__u64 pad;
-	char prev_comm[16];
-	__u32 prev_pid;
-	int prev_prio;
-	long long prev_state;
-	char next_comm[16];
-	__u32 next_pid;
-	int next_prio;
+struct tp_offsets {
+	__u32 sched_prev_pid;
+	__u32 sched_next_pid;
+	__u32 sched_exit_pid;
+	__u32 futex_op;
 };
 
-/* sched_process_exit: comm at 8, pid at 24. */
-struct sched_exit_ctx {
-	__u64 pad;
-	char comm[16];
-	__u32 pid;
-	int prio;
+struct bpf_map_def SEC("maps") tp_offsets_map = {
+	.type = BPF_MAP_TYPE_ARRAY,
+	.key_size = sizeof(__u32),
+	.value_size = sizeof(struct tp_offsets),
+	.max_entries = 1,
 };
 
-/* sys_enter_futex: __syscall_nr at 8, uaddr at 16, op at 24. */
-struct futex_enter_ctx {
-	__u64 pad;
-	__u32 syscall_nr;
-	__u32 pad2;
-	__u64 uaddr;
-	__u32 op;
-	__u32 pad3;
-};
 
 /* futex command values; FUTEX_PRIVATE_FLAG/CLOCK_REALTIME are masked off. */
 #define FUTEX_CMD_MASK 0x7f
@@ -216,6 +209,19 @@ static __u64 (*bpf_get_current_pid_tgid)(void) = (void *)14;
 static void *(*bpf_ringbuf_reserve)(void *ringbuf, __u64 size,
 				    __u64 flags) = (void *)131;
 static void (*bpf_ringbuf_submit)(void *data, __u64 flags) = (void *)132;
+static long (*bpf_probe_read_kernel)(void *dst, __u32 size,
+				     const void *src) = (void *)113;
+
+static __always_inline int read_tp_u32(void *ctx, __u32 off, __u32 *out)
+{
+	return bpf_probe_read_kernel(out, sizeof(*out), (char *)ctx + off);
+}
+
+static __always_inline struct tp_offsets *tp_offsets(void)
+{
+	__u32 zero = 0;
+	return bpf_map_lookup_elem(&tp_offsets_map, &zero);
+}
 
 static __always_inline struct probe_stats *stats_value(__u32 func_id)
 {
@@ -445,11 +451,17 @@ static __always_inline int on_exit(__u32 func_id)
  * is needed and unrelated threads cost one hash lookup.
  */
 SEC("tracepoint/sched/sched_switch")
-int on_sched_switch(struct sched_switch_ctx *ctx)
+int on_sched_switch(void *ctx)
 {
+	struct tp_offsets *offs = tp_offsets();
+	if (!offs)
+		return 0;
 	__u64 now = bpf_ktime_get_ns();
-	__u32 prev = ctx->prev_pid;
-	__u32 next = ctx->next_pid;
+	__u32 prev = 0, next = 0;
+	if (read_tp_u32(ctx, offs->sched_prev_pid, &prev))
+		return 0;
+	if (read_tp_u32(ctx, offs->sched_next_pid, &next))
+		return 0;
 	struct tid_state *state;
 
 	state = bpf_map_lookup_elem(&tid_state, &prev);
@@ -470,9 +482,14 @@ int on_sched_switch(struct sched_switch_ctx *ctx)
  * would inherit inflight/accumulators from a dead thread.
  */
 SEC("tracepoint/sched/sched_process_exit")
-int on_sched_exit(struct sched_exit_ctx *ctx)
+int on_sched_exit(void *ctx)
 {
-	__u32 tid = ctx->pid;
+	struct tp_offsets *offs = tp_offsets();
+	if (!offs)
+		return 0;
+	__u32 tid = 0;
+	if (read_tp_u32(ctx, offs->sched_exit_pid, &tid))
+		return 0;
 
 	bpf_map_delete_elem(&tid_state, &tid);
 	return 0;
@@ -485,9 +502,15 @@ int on_sched_exit(struct sched_exit_ctx *ctx)
  * complete coverage. FUTEX_WAIT / WAIT_BITSET / WAIT_REQUEUE_PI all block.
  */
 SEC("tracepoint/syscalls/sys_enter_futex")
-int on_futex_enter(struct futex_enter_ctx *ctx)
+int on_futex_enter(void *ctx)
 {
-	__u32 cmd = ctx->op & FUTEX_CMD_MASK;
+	struct tp_offsets *offs = tp_offsets();
+	if (!offs)
+		return 0;
+	__u32 op = 0;
+	if (read_tp_u32(ctx, offs->futex_op, &op))
+		return 0;
+	__u32 cmd = op & FUTEX_CMD_MASK;
 	__u32 tid;
 	struct tid_state *state;
 
