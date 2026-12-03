@@ -232,6 +232,10 @@ func Run(opts Options) (result *Result, retErr error) {
 					blockingCollection.Close()
 				}
 			}()
+			// The blocking collection has its own instance of tp_offsets_map.
+			if err := configureTracepointOffsets(blockingCollection); err != nil {
+				result.Warnings = append(result.Warnings, "tracepoint offsets: "+err.Error())
+			}
 			var blockingWarnings []string
 			blockingAttachments, blockingWarnings, blockingResult = attachBlocking(blockingCollection, blockingOffCPU, blockingFutex, &links, &linkMu)
 			blockingResult.Mode = string(opts.Blocking)

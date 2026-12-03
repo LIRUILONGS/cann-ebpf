@@ -126,6 +126,37 @@ struct tid_state {
  * offsets always come from the kernel that is actually running
  * (see internal/probes/kernel_layout.go).
  */
+/* CO-RE for sched_switch.
+ *
+ * The kernel BTF on the target contains struct trace_event_raw_sched_switch, so
+ * this tracepoint can be read with a CO-RE relocation instead of a runtime
+ * offset: clang records the field access as "prev_pid of that type", and the
+ * loader rewrites the instruction at load time if the target kernel moved it.
+ *
+ * The struct is declared here (rather than including a 2 MB vmlinux.h) because
+ * only this one type is needed; preserve_access_index is what makes clang emit
+ * the relocation. sched_process_exit and sys_enter_futex are NOT in this kernel's
+ * BTF, so those two keep the runtime-offset path below.
+ */
+struct trace_entry_compat {
+	unsigned short type;
+	unsigned char flags;
+	unsigned char preempt_count;
+	int pid;
+} __attribute__((preserve_access_index));
+
+struct trace_event_raw_sched_switch {
+	struct trace_entry_compat ent;
+	char prev_comm[16];
+	int prev_pid;
+	int prev_prio;
+	long prev_state;
+	char next_comm[16];
+	int next_pid;
+	int next_prio;
+	char __data[0];
+} __attribute__((preserve_access_index));
+
 struct tp_offsets {
 	__u32 sched_prev_pid;
 	__u32 sched_next_pid;
@@ -451,16 +482,16 @@ static __always_inline int on_exit(__u32 func_id)
  * is needed and unrelated threads cost one hash lookup.
  */
 SEC("tracepoint/sched/sched_switch")
-int on_sched_switch(void *ctx)
+int on_sched_switch(struct trace_event_raw_sched_switch *ctx)
 {
-	struct tp_offsets *offs = tp_offsets();
-	if (!offs)
-		return 0;
 	__u64 now = bpf_ktime_get_ns();
+	/* CO-RE: the offsets come from the target kernel's BTF, not from this file. */
 	__u32 prev = 0, next = 0;
-	if (read_tp_u32(ctx, offs->sched_prev_pid, &prev))
+	if (bpf_probe_read_kernel(&prev, sizeof(prev),
+				  __builtin_preserve_access_index(&ctx->prev_pid)))
 		return 0;
-	if (read_tp_u32(ctx, offs->sched_next_pid, &next))
+	if (bpf_probe_read_kernel(&next, sizeof(next),
+				  __builtin_preserve_access_index(&ctx->next_pid)))
 		return 0;
 	struct tid_state *state;
 
