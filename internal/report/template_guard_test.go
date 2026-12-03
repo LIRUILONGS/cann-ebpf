@@ -117,3 +117,36 @@ func TestTemplateStaysEditable(t *testing.T) {
 		t.Error("rendered report still contains the ECharts placeholder")
 	}
 }
+
+// TestEveryChartContainerIsWired is the closest thing to a per-chart regression
+// that does not need a browser: a chart container without an id, or an id the
+// JavaScript never references, is a chart that silently renders nothing. The
+// report has ~68 charts and no visual diff, so this catches the rename/typo class
+// of failure across all of them at once.
+func TestEveryChartContainerIsWired(t *testing.T) {
+	data, err := os.ReadFile("template.html")
+	if err != nil {
+		t.Fatalf("read template: %v", err)
+	}
+	doc := string(data)
+	containers := regexp.MustCompile(`<div class="chart"([^>]*)>`).FindAllStringSubmatch(doc, -1)
+	if len(containers) == 0 {
+		t.Fatal("template has no chart container")
+	}
+	idRE := regexp.MustCompile(`id="([^"]+)"`)
+	for _, c := range containers {
+		m := idRE.FindStringSubmatch(c[1])
+		if m == nil {
+			t.Errorf("chart container without id: %s — it would render nothing and nothing would notice",
+				strings.TrimSpace(c[1]))
+			continue
+		}
+		id := m[1]
+		// The id must be used by the script, either through $("#id") or as the
+		// target passed to panelChart("id").
+		if !strings.Contains(doc, `"#`+id+`"`) && !strings.Contains(doc, `'#`+id+`'`) &&
+			!strings.Contains(doc, `panelChart("`+id+`"`) {
+			t.Errorf("chart container %q is never referenced by the script", id)
+		}
+	}
+}
