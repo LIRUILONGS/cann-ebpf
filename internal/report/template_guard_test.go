@@ -24,11 +24,11 @@ func TestInlineScriptsParse(t *testing.T) {
 	if err != nil {
 		t.Skip("node not installed; JS syntax check skipped (CI runs it when node is present)")
 	}
-	data, err := os.ReadFile("template.html")
-	if err != nil {
-		t.Fatalf("read template: %v", err)
+	rendered, renderErr := Render(markdownFullData())
+	if renderErr != nil {
+		t.Fatalf("render: %v", renderErr)
 	}
-	blocks := scriptRE.FindAllStringSubmatch(string(data), -1)
+	blocks := scriptRE.FindAllStringSubmatch(string(rendered), -1)
 	if len(blocks) == 0 {
 		t.Fatal("template has no inline script block")
 	}
@@ -80,5 +80,40 @@ func TestRenderersAgreeOnRowCaps(t *testing.T) {
 	}
 	if DefaultTopN <= 0 {
 		t.Errorf("DefaultTopN must be positive, got %d", DefaultTopN)
+	}
+}
+
+// TestTemplateStaysEditable pins the split that makes the presentation layer
+// reviewable: the vendored ECharts library lives in assets/echarts.min.js, so
+// template.html must stay small. It was 1.2 MB before the split.
+func TestTemplateStaysEditable(t *testing.T) {
+	info, err := os.Stat("template.html")
+	if err != nil {
+		t.Fatalf("stat template: %v", err)
+	}
+	const budget = 400 * 1024
+	if info.Size() > budget {
+		t.Errorf("template.html is %d bytes, over the %d budget; vendored libraries belong in assets/",
+			info.Size(), budget)
+	}
+	asset, err := os.Stat(filepath.Join("assets", "echarts.min.js"))
+	if err != nil {
+		t.Fatalf("echarts asset missing: %v", err)
+	}
+	if asset.Size() < 500*1024 {
+		t.Errorf("echarts asset is only %d bytes; the library looks truncated", asset.Size())
+	}
+
+	// And the rendered document must still carry the library, otherwise the
+	// report opens with every chart blank.
+	rendered, err := Render(markdownFullData())
+	if err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	if len(rendered) < 900*1024 {
+		t.Errorf("rendered report is only %d bytes; the chart library did not make it in", len(rendered))
+	}
+	if strings.Contains(string(rendered), "__ECHARTS_JS__") {
+		t.Error("rendered report still contains the ECharts placeholder")
 	}
 }
