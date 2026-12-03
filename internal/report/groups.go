@@ -36,7 +36,7 @@ var AllGroups = []Group{
 // section can be owned by more than one category (blocking lives inside the
 // host section), so visibility is the union of the selected groups.
 var groupSections = map[string][]string{
-	"verdicts": {"guide"},
+	"verdicts": {"guide", "s-verdicts"},
 	"host":     {"host"},
 	"blocking": {"host"},
 	"submit":   {"s-probestats", "s-memcpy", "s-doorbell"},
@@ -50,7 +50,7 @@ var groupSections = map[string][]string{
 
 // allSectionIDs is every section the template can render. Anything not selected
 // is hidden, so an unknown future section stays hidden until it is mapped.
-var allSectionIDs = []string{"guide", "host", "s-probestats", "s-memcpy", "s-doorbell", "s-hccs", "device", "runtime", "driver", "memnet", "flame", "s-ops"}
+var allSectionIDs = []string{"guide", "s-verdicts", "host", "s-probestats", "s-memcpy", "s-doorbell", "s-hccs", "device", "runtime", "driver", "memnet", "flame", "s-ops"}
 
 // GroupIDs returns the ids in declaration order.
 func GroupIDs() []string {

@@ -132,6 +132,7 @@ cann-ebpf baseline --format json,md,html --dmi --out runs/baseline
 - [docs/MSPROF-COLLECT.md](docs/MSPROF-COLLECT.md)：算子级数据怎么用 msprof 采一次
 - [docs/BASELINE.md](docs/BASELINE.md)：基线字段与真机验证
 - [docs/STACKS-FLAMEGRAPH.md](docs/STACKS-FLAMEGRAPH.md)：内核栈与火焰图
+- [docs/KNOWN-LIMITS.md](docs/KNOWN-LIMITS.md)：已知限制与技术债（含换内核的 CO-RE 验收步骤）
 - [docs/OBSERVABILITY-FRAMEWORK.md](docs/OBSERVABILITY-FRAMEWORK.md)：观测框架与判定阈值
 
 ## 8. 已知边界
@@ -140,4 +141,4 @@ cann-ebpf baseline --format json,md,html --dmi --out runs/baseline
 - **host 耗时不是算子耗时**：uprobe 只看到 API 进出，不含 AI Core 执行。
 - **缺失不补零**：没有数据显示「不可用」并给原因，不画空图。
 - **算子级不能热采**：msprof 必须接管进程启动，需要维护窗口。
-- 其余限制见 [docs/COMMANDS.md](docs/COMMANDS.md#已知限制与异常)。
+- 其余限制见 [docs/KNOWN-LIMITS.md](docs/KNOWN-LIMITS.md)（CO-RE 缺口、msprof 不能热采、容量模型口径、模板单体风险）。

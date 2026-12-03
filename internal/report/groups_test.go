@@ -1,6 +1,8 @@
 package report
 
 import (
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -135,5 +137,29 @@ func TestSubmitCategoryControlsItsThreePanels(t *testing.T) {
 	FilterByGroups(&d, []string{"device"})
 	if d.ProbeStats != nil || d.MemcpyDirections != nil || d.DriverDoorbells != nil || d.DriverDoorbellRatio != 0 {
 		t.Errorf("submit payloads not pruned: %+v", d)
+	}
+}
+
+// TestEveryTemplateSectionIsRegistered pins the invariant that broke s-hccs:
+// a section that exists in the template but is absent from allSectionIDs can
+// never be hidden by a category filter, so it shows up in every export.
+func TestEveryTemplateSectionIsRegistered(t *testing.T) {
+	data, err := os.ReadFile("template.html")
+	if err != nil {
+		t.Fatalf("read template: %v", err)
+	}
+	re := regexp.MustCompile(`<section id="([a-z0-9-]+)"`)
+	seen := map[string]bool{}
+	for _, m := range re.FindAllStringSubmatch(string(data), -1) {
+		id := m[1]
+		seen[id] = true
+		if !groupContains(allSectionIDs, id) {
+			t.Errorf("template section %q is not in allSectionIDs, so no category can hide it", id)
+		}
+	}
+	for _, id := range allSectionIDs {
+		if !seen[id] {
+			t.Errorf("allSectionIDs lists %q but the template has no such section", id)
+		}
 	}
 }
