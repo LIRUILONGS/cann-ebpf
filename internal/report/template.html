@@ -1466,6 +1466,9 @@ const DATA = __DATA__;
 
   function $(s, r) { return (r || document).querySelector(s); }
   function $all(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
+  // observe() throws on a non-Element, and the throw is inside an init loop, so
+  // one stray node used to abort every remaining chart. Guard once, here.
+  function isElement(e) { return !!e && e.nodeType === 1; }
   function fmtInt(n) { return new Intl.NumberFormat("en-US").format(Math.round(n)); }
   function fmtT(v) {
     if (v == null) return "";
@@ -1476,7 +1479,10 @@ const DATA = __DATA__;
 
   function base() {
     return {
-      animationDuration: 620,
+      // A report is a static document: no entry animation. Besides being
+      // pointless, animations keep requestAnimationFrame running forever, which
+      // means a headless browser never goes idle and screenshot/DOM export hangs.
+      animation: false,
       textStyle: {
         fontFamily: 'Inter, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
         color: C.muted,
@@ -2240,21 +2246,35 @@ const DATA = __DATA__;
         if (en.isIntersecting) { en.target.classList.add("in"); ro.unobserve(en.target); }
       });
     }, { threshold: 0.08, rootMargin: "0px 0px -40px 0px" });
-    els.forEach(function (e) { ro.observe(e); });
+    els.filter(isElement).forEach(function (e) {
+      try { ro.observe(e); } catch (err) { e.classList.add("in"); }
+    });
   }
 
   function setupChartObserver() {
-    var co = new IntersectionObserver(function (entries) {
-      entries.forEach(function (en) {
-        if (en.isIntersecting) {
-          var el = en.target;
+    // Render every pending chart in small batches. The previous version only
+    // rendered a chart when an IntersectionObserver said it scrolled into view;
+    // observing a non-Element threw an uncaught TypeError that aborted the whole
+    // loop, so every card after that point stayed an empty box (the "no charts in
+    // 主机侧 CANN 调用" symptom). Batching keeps the page responsive without
+    // depending on an observer at all.
+    var queue = Array.from(pending).filter(isElement);
+    var i = 0;
+    function pump() {
+      var end = Math.min(i + 4, queue.length);
+      for (; i < end; i++) {
+        var el = queue[i];
+        if (!el || el.dataset.state === "done") continue;
+        try {
           renderChart(el, el.__cfg);
-          co.unobserve(el);
+        } catch (err) {
+          if (window.console && console.error) console.error("chart render failed", err);
         }
-      });
-    }, { rootMargin: "220px 0px 220px 0px", threshold: 0.01 });
-    pending.forEach(function (el) { co.observe(el); });
-    window.__chartObs = co;
+      }
+      if (i < queue.length) setTimeout(pump, 16);
+    }
+    window.__chartObs = { unobserve: function () {} };
+    pump();
   }
 
   function setupTabs() {
