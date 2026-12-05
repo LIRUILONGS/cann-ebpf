@@ -464,6 +464,12 @@ cann-ebpf report --input runs/<run> --out report.html
 `chapters` 的默认输出是每类一份 `html` + 一份 `md`，外加 `index.html` 目录页；没有数据的类别
 （例如没给 `--msprof-trace` 时的 `ops`）会明确跳过并打印原因，不生成空册。
 
+**在线看分组报告**（真实 8×910B2 采集，图表可交互）：
+
+[判定与证据](https://liruilongs.github.io/cann-ebpf/report-groups/verdicts.html) ｜ [主机侧 CANN 调用](https://liruilongs.github.io/cann-ebpf/report-groups/host.html) ｜ [阻塞与调度](https://liruilongs.github.io/cann-ebpf/report-groups/blocking.html) ｜ [提交路径](https://liruilongs.github.io/cann-ebpf/report-groups/submit.html) ｜ [内核栈](https://liruilongs.github.io/cann-ebpf/report-groups/stacks.html) ｜ [设备与链路](https://liruilongs.github.io/cann-ebpf/report-groups/device.html) ｜ [驱动层](https://liruilongs.github.io/cann-ebpf/report-groups/driver.html) ｜ [内存与网络](https://liruilongs.github.io/cann-ebpf/report-groups/memnet.html) ｜ [进程与主机](https://liruilongs.github.io/cann-ebpf/report-groups/runtime.html)
+
+目录页：[report-groups](https://liruilongs.github.io/cann-ebpf/report-groups/)
+
 **输出格式**：`--format html`（默认）、`md`、`pdf`，或任意组合如 `--format html,md,pdf`。
 Markdown 是纯文本 + 表格，可以直接贴进工单或 PR；PDF 是浏览器把同一份 HTML 打印出来的，
 不需要第二套排版。
