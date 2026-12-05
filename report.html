@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>观测报告 · orinfer-20261127T195542 · cann-ebpf</title>
+<meta name="description" content="cann-ebpf 真实 10 分钟采集报告：host span、off-CPU、内核栈、DCMI、HCCS、驱动、进程与主机指标，附每项指标的观测含义与边界说明。" />
+<meta name="theme-color" content="#05060b" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2305060b'/%3E%3Cpath d='M7 20l4-8 5 10 4-7 5 5' stroke='%232ad4f0' stroke-width='2.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="assets/site.css?v=20261130" />
+<style>
+  .report-head { padding: 54px 0 28px; }
+  .back { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); margin-bottom: 22px; }
+  .back:hover { color: var(--cyan); }
+  .report-head h1 { font-size: clamp(30px, 4vw, 50px); line-height: 1.1; letter-spacing: -.035em; margin: 14px 0 14px; font-weight: 800; }
+  .report-head h1 .g { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .report-head .lede { color: var(--muted); font-size: 15.5px; max-width: 760px; margin: 0 0 24px; }
+  .run-meta { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--line); }
+  .meta-tile { background: rgba(9,10,17,.9); padding: 14px 16px; min-width: 0; }
+  .meta-tile .mk { font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); font-family: var(--mono); }
+  .meta-tile .mv { font-size: 13.5px; margin-top: 4px; color: var(--txt); font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .meta-tile .mv.small { font-size: 12px; }
+  .key-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 16px; }
+  .key-stat { border: 1px solid var(--line); border-radius: 13px; padding: 14px 16px; background: linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,.012)); }
+  .key-stat .kv { font-size: 24px; font-weight: 750; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .key-stat .kv small { font-size: .55em; color: var(--muted); font-weight: 600; margin-left: 3px; }
+  .key-stat .kk { font-size: 12px; color: var(--dim); margin-top: 3px; }
+  .rg-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .rg { border: 1px solid var(--line); border-radius: 13px; padding: 16px 17px; background: rgba(255,255,255,.025); }
+  .rg h3 { margin: 0 0 7px; font-size: 14px; }
+  .rg p { margin: 0; font-size: 12.3px; color: var(--muted); line-height: 1.65; }
+  .rg .tag { font-family: var(--mono); font-size: 10px; color: var(--cyan); letter-spacing: .1em; }
+  .subsec { margin-top: 30px; }
+  .subsec h3 { font-size: 19px; letter-spacing: -.01em; margin: 0 0 6px; }
+  .subsec p { margin: 0 0 16px; color: var(--muted); font-size: 13px; }
+  .explain { border-top: 1px dashed rgba(255,255,255,.10); margin-top: 10px; padding-top: 8px; }
+  .explain summary { cursor: pointer; list-style: none; font-size: 11.5px; color: var(--cyan); font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  .explain summary::-webkit-details-marker { display: none; }
+  .explain summary::before { content: "▸"; font-size: 10px; color: var(--dim); transition: transform .15s; }
+  .explain[open] summary::before { content: "▾"; }
+  .explain-body { padding-top: 8px; }
+  .explain-body p { margin: 0 0 7px; font-size: 12px; line-height: 1.72; color: var(--muted); }
+  .explain-body p:last-child { margin-bottom: 0; }
+  .explain-body b { color: #c8d0e2; font-weight: 600; }
+  .explain-body p.note { color: var(--dim); border-left: 2px solid rgba(255,199,96,.45); padding-left: 9px; }
+  .explain-body p.note b { color: var(--amber); }
+  .report-note { border: 1px solid rgba(42,212,240,.18); background: rgba(42,212,240,.05); border-radius: 12px; padding: 14px 16px; font-size: 12.5px; color: var(--muted); line-height: 1.7; margin-top: 18px; }
+  .report-note b { color: var(--cyan); }
+  .toc { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+  .toc a { font-size: 12.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; background: rgba(255,255,255,.025); }
+  .toc a:hover { color: var(--txt); border-color: var(--line-2); }
+  @media (max-width: 1040px) {
+    .run-meta { grid-template-columns: repeat(2, 1fr); }
+    .key-stats { grid-template-columns: repeat(2, 1fr); }
+    .rg-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 680px) {
+    .run-meta { grid-template-columns: 1fr; }
+    .key-stats, .rg-grid { grid-template-columns: 1fr; }
+    .report-head { padding: 38px 0 20px; }
+    .explain-body p { font-size: 12.5px; }
+  }
+  @media print {
+    .nav, .back, .toc, .explain summary { display: none; }
+    .explain-body { display: block !important; }
+    .chart-card, .rg, .meta-tile { break-inside: avoid; }
+    body { background: #fff; color: #111; }
+  }
+</style>
+</head>
+<body>
+<div class="bg-fx" aria-hidden="true"></div>
+
+<nav class="nav" id="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="index.html" aria-label="cann-ebpf 首页">
+      <span class="mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none">
+          <rect x="1" y="1" width="30" height="30" rx="9" stroke="rgba(255,255,255,.16)" />
+          <path d="M6.5 19.5l4.2-8.4 4.9 10.2 4.2-7.4 5.2 5.1" stroke="url(#g1)" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" />
+          <circle cx="25.4" cy="9" r="2.1" fill="#43e0a0" />
+          <defs><linearGradient id="g1" x1="6" y1="20" x2="26" y2="10" gradientUnits="userSpaceOnUse"><stop stop-color="#8b7cff" /><stop offset="1" stop-color="#2ad4f0" /></linearGradient></defs>
+        </svg>
+      </span>
+      <span class="name">cann<em>-ebpf</em></span>
+      <span class="ver">report</span>
+    </a>
+    <div class="nav-links" id="navLinks">
+      <a href="#host">host 调用</a>
+      <a href="#device">设备与链路</a>
+      <a href="#runtime">进程 / 主机</a>
+      <a href="#driver">驱动层</a>
+      <a href="#flame">火焰图</a>
+    </div>
+    <div class="nav-right">
+      <a class="btn btn-ghost" href="index.html">返回首页</a>
+      <a class="btn btn-primary" href="https://github.com/LIRUILONGS/cann-ebpf" target="_blank" rel="noopener">GitHub</a>
+      <button class="nav-toggle" id="navToggle" aria-label="打开导航" aria-expanded="false">☰</button>
+    </div>
+  </div>
+</nav>
+
+<header class="report-head">
+  <div class="wrap">
+    <a class="back" href="index.html">← 返回 cann-ebpf 首页</a>
+    <span class="sec-label">Real run · 10 min capture</span>
+    <h1>主机侧观测报告：<span class="g">一次 10 分钟的真实采集</span></h1>
+    <p class="lede">
+      目标为 Orinfer 推理进程，8 × Ascend 910B2，CANN 9.2.0。共记录 424,737 个 host span、610.2 秒窗口，
+      并同步采集 DCMI、HCCS、驱动、进程与主机指标。每张图下方都有「指标说明」，写明它测什么、怎么看、哪里不能信。
+    </p>
+
+    <div class="run-meta">
+      <div class="meta-tile"><div class="mk">run id</div><div class="mv" title="orinfer-20261127T195542.140511144Z">orinfer-20261127T195542</div></div>
+      <div class="meta-tile"><div class="mk">host</div><div class="mv"><TARGET_HOST></div></div>
+      <div class="meta-tile"><div class="mk">kernel</div><div class="mv" title="5.10.0-136.108.0.188.31.oe2203sp1.bclinux.aarch64">5.10.0-136 ... aarch64</div></div>
+      <div class="meta-tile"><div class="mk">CANN / tool</div><div class="mv">9.2.0 / 0.6.0-m2</div></div>
+      <div class="meta-tile"><div class="mk">window</div><div class="mv">610.217 s</div></div>
+      <div class="meta-tile"><div class="mk">spans / dropped</div><div class="mv">424,737 / 0</div></div>
+      <div class="meta-tile"><div class="mk">target</div><div class="mv">PID 2796550 · orinfer</div></div>
+      <div class="meta-tile"><div class="mk">devices</div><div class="mv">8 × Ascend 910B2</div></div>
+    </div>
+
+    <div class="key-stats">
+      <div class="key-stat"><div class="kv">9.4<small>µs</small></div><div class="kk">host span p50</div></div>
+      <div class="key-stat"><div class="kv">19.8<small>µs</small></div><div class="kk">host span p95</div></div>
+      <div class="key-stat"><div class="kv">2.49<small>ms</small></div><div class="kk">host span p99</div></div>
+      <div class="key-stat"><div class="kv">13.39<small>s</small></div><div class="kk">off-CPU 总时长</div></div>
+    </div>
+
+    <div class="toc">
+      <a href="#guide">阅读指南</a>
+      <a href="#host">host 调用 · 11 图</a>
+      <a href="#device">设备与链路 · 26 图</a>
+      <a href="#runtime">进程 / 主机 / 推理 · 26 图</a>
+      <a href="#driver">驱动层 · 5 图</a>
+      <a href="#flame">内核栈火焰图</a>
+    </div>
+  </div>
+</header>
+
+<section id="guide">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="sec-label">Reading guide</span>
+      <h2 class="sec-title">先读这四段，再看图</h2>
+      <p class="sec-desc">这份报告混合了 eBPF、设备固件、procfs 和 Prometheus 四类数据。它们的采样方式、精度和边界都不同，不能当成同一种“真值”。</p>
+    </div>
+    <div class="rg-grid">
+      <div class="rg reveal"><div class="tag">SOURCES</div><h3>数据从哪来</h3><p>host span 来自 uprobe；内核栈来自 perf_event；DCMI/HCCS 来自设备固件与 npu-smi；进程/主机来自 procfs；推理指标来自 Prometheus。</p></div>
+      <div class="rg reveal"><div class="tag">CONFIDENCE</div><h3>哪些是精确的</h3><p>host span 的 entry/exit 配对是精确的；DCMI 是 10 秒快照；HCCS 是累计 counter；驱动层是整机聚合，不能分卡。</p></div>
+      <div class="rg reveal"><div class="tag">BOUNDARIES</div><h3>哪些不能外推</h3><p>host span 不含 AI Core 算子执行时间；off-CPU 只覆盖 host 线程；火焰图是采样命中次数，不是请求数或精确耗时。</p></div>
+      <div class="rg reveal"><div class="tag">MISSING DATA</div><h3>缺失怎么处理</h3><p>缺符号时指标显式写 unavailable，不画空图；设备采样缺失保留断线，不补 0；被截断的视图会标注抽样比例。</p></div>
+    </div>
+    <div class="report-note reveal">
+      <b>关于时间轴：</b>本报告的 DCMI / HCCS 曲线已直接用原始 <span class="inline-code">metrics.jsonl</span> 重建，时间精确到 0.1 s，不再使用报告聚合时的前向填充；
+      host span、进程/主机、Orinfer 的横轴本身就是原始采样时间。DCMI 为 10 s 周期，因此曲线是阶梯状的离散点，不是连续函数。
+    </div>
+  </div>
+</section>
+
+<section id="host">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="sec-label">Host spans · uprobe</span>
+      <h2 class="sec-title">主机侧 CANN 调用</h2>
+      <p class="sec-desc">挂载在 libascendcl / libruntime 上的 entry/exit 配对，记录 37 个 CANN 函数的 host 调用耗时。这是主机侧证据，不是算子级。</p>
+    </div>
+    <div class="grid-charts" id="gridHost"></div>
+  </div>
+</section>
+
+<section id="device">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="sec-label">Device · DCMI / HCCS</span>
+      <h2 class="sec-title">8 张卡的状态与卡间链路</h2>
+      <p class="sec-desc">DCMI 直读设备固件，10 秒周期，能分卡；HCCS 来自 npu-smi，30 秒周期，逐 lane 读取后按卡汇总。retry / error / ECC 应长期为 0。</p>
+    </div>
+    <div class="grid-charts" id="gridDevice"></div>
+  </div>
+</section>
+
+<section id="runtime">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="sec-label">Runtime · procfs / Prometheus</span>
+      <h2 class="sec-title">进程、主机与推理服务</h2>
+      <p class="sec-desc">这三组指标来自内核维护的 procfs/sysfs 和推理服务的 /metrics endpoint，不是 eBPF；它们解释“host 侧为什么忙 / 为什么等”。</p>
+    </div>
+
+    <div class="subsec reveal">
+      <h3>进程指标</h3>
+      <p>目标进程的 CPU、内存、线程、fd、调度延迟与 IO。</p>
+      <div class="grid-charts" id="gridProc"></div>
+    </div>
+
+    <div class="subsec reveal">
+      <h3>主机指标</h3>
+      <p>整机负载、内存、PSI 压力、运行队列与磁盘 IO。</p>
+      <div class="grid-charts" id="gridSystem"></div>
+    </div>
+
+    <div class="subsec reveal">
+      <h3>Orinfer 推理指标</h3>
+      <p>请求数、排队数、token 与计算/准入耗时。</p>
+      <div class="grid-charts" id="gridOrinfer"></div>
+    </div>
+  </div>
+</section>
+
+<section id="driver">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="sec-label">Driver · kprobe</span>
+      <h2 class="sec-title">NPU 驱动层</h2>
+      <p class="sec-desc">ioctl、HDC、任务门铃、DMA/IOVA 与采集器健康。当前驱动层是整机聚合，不能分卡；这里的图是 ~300 s 快照，不是时间曲线。</p>
+    </div>
+    <div class="grid-charts" id="gridDriver"></div>
+  </div>
+</section>
+
+<section id="flame">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="sec-label">Kernel stacks · perf_event</span>
+      <h2 class="sec-title">内核栈火焰图</h2>
+      <p class="sec-desc">99 Hz 采样目标 host 进程的内核栈，回答“采样时刻 CPU 在内核里跑哪条调用链”。61,053 个样本、1,560 条唯一栈。</p>
+    </div>
+    <figure class="shot reveal">
+      <img src="assets/report-10m/host-flamegraph.png" alt="内核栈火焰图：横轴样本数，纵轴栈深度" loading="lazy" />
+      <figcaption>横轴 = 样本数，纵轴 = 栈深度，颜色按帧归类；可点选放大、搜索高亮。不是 TopN 条形图。</figcaption>
+    </figure>
+    <div class="report-note reveal">
+      <b>怎么读：</b>宽度代表采样命中次数，不代表请求数或精确耗时；它适合判断 host 内核在驱动、ioctl、DMA、SMMU、锁与调度路径上的 hot path，
+      不能单独证明“AI Core 算子慢”。
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="cta-band reveal">
+      <h2>这份报告是怎么生成的</h2>
+      <p>全部图表由本次 run 的 JSON 直接渲染；指标说明与图表同源，随报告一起离线可读。</p>
+      <div class="hero-cta">
+        <a class="btn btn-primary" href="index.html">回到项目首页</a>
+        <a class="btn btn-ghost" href="https://github.com/LIRUILONGS/cann-ebpf/blob/main/docs/data/PROVENANCE.md" target="_blank" rel="noopener">数据来源说明</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div class="foot-bottom">
+      <span>orinfer-20261127T195542 · 424,737 spans · 610.217 s · 8 × Ascend 910B2</span>
+      <span>图表由 ECharts 渲染 · 数据源为 docs/data 下的真实 run JSON</span>
+    </div>
+  </div>
+</footer>
+
+<script src="vendor/echarts.min.js"></script>
+<script src="assets/report-explanations.js"></script>
+<script src="assets/report.js?v=20261130"></script>
+</body>
+</html>

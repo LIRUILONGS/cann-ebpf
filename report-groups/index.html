@@ -1,0 +1,30 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>cann-ebpf 分组报告（在线）</title>
+<style>
+body{margin:0;background:#050b14;color:#dbe7f8;font-family:"Microsoft YaHei",system-ui,sans-serif}
+.wrap{max-width:960px;margin:0 auto;padding:36px 22px}
+h1{font-size:22px;margin:0 0 6px}
+p.sub{color:#7890ae;font-size:12.5px;margin:0 0 22px;line-height:1.7}
+a.card{display:flex;justify-content:space-between;gap:16px;align-items:center;padding:13px 15px;margin-bottom:9px;
+border:1px solid #243653;border-radius:9px;background:#081321;color:#dbe7f8;text-decoration:none}
+a.card:hover{border-color:#4cc9f0;background:#0b1a2b}
+.id{color:#4cc9f0;font-family:ui-monospace,Consolas;font-size:11.5px;margin-left:9px}
+.q{color:#7890ae;font-size:12px}
+.note{color:#7890ae;font-size:12px;margin-top:18px;line-height:1.8}
+</style></head><body><div class="wrap">
+<h1>cann-ebpf 分组报告</h1>
+<p class="sub">一台 8×910B2 节点的真实采集（20 秒，16,115 条 span / 75,881 个指标点）。
+每组一份独立报告，图表可交互（缩放、悬停、点击图例）。</p>
+  <a class="card" href="verdicts.html"><span><b>判定与证据</b><span class="id">verdicts</span></span><span class="q">结论是什么、依据哪些数值</span></a>
+  <a class="card" href="host.html"><span><b>主机侧 CANN 调用</b><span class="id">host</span></span><span class="q">哪一层慢、慢多少</span></a>
+  <a class="card" href="blocking.html"><span><b>阻塞与调度</b><span class="id">blocking</span></span><span class="q">在跑还是在等、等锁还是等别的</span></a>
+  <a class="card" href="submit.html"><span><b>提交路径</b><span class="id">submit</span></span><span class="q">调了多少次、数据往哪流、驱动放大多少</span></a>
+  <a class="card" href="stacks.html"><span><b>内核栈</b><span class="id">stacks</span></span><span class="q">CPU 卡在内核哪条路径</span></a>
+  <a class="card" href="device.html"><span><b>设备与链路</b><span class="id">device</span></span><span class="q">卡健康吗、8 卡链路通不通</span></a>
+  <a class="card" href="driver.html"><span><b>驱动层</b><span class="id">driver</span></span><span class="q">命令在驱动里排了多久</span></a>
+  <a class="card" href="memnet.html"><span><b>内存与网络</b><span class="id">memnet</span></span><span class="q">内存搬运与网络栈是不是瓶颈</span></a>
+  <a class="card" href="runtime.html"><span><b>进程与主机</b><span class="id">runtime</span></span><span class="q">host 资源紧不紧、推理端排队吗</span></a>
+<div class="note">机器基线由 <code>cann-ebpf baseline</code> 单独产出；算子级由 <code>cann-ebpf ops</code>（需 msprof trace）。
+本页与各分册均为离线单文件报告，直接部署自 <code>docs/report-groups/</code>。</div>
+</div></body></html>

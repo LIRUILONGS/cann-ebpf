@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>cann-ebpf — CANN / vLLM-Ascend 主机侧只读观测</title>
+<meta name="description" content="cann-ebpf 用 eBPF uprobe 记录主机侧 CANN 调用与阻塞，采集 NPU/DCMI/HCCS/驱动/进程/主机指标，并生成完全离线的 HTML 报告。只读、不重启、不联网。" />
+<meta name="theme-color" content="#05060b" />
+<meta property="og:title" content="cann-ebpf — CANN / vLLM-Ascend 主机侧只读观测" />
+<meta property="og:description" content="host span、off-CPU、DCMI、HCCS、驱动层、进程/主机指标与内核栈火焰图，一张离线报告全部看完。" />
+<meta property="og:type" content="website" />
+<meta property="og:image" content="https://liruilongs.github.io/cann-ebpf/assets/report-10m/host-overview.png" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2305060b'/%3E%3Cpath d='M7 20l4-8 5 10 4-7 5 5' stroke='%232ad4f0' stroke-width='2.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="assets/site.css?v=20261129" />
+</head>
+<body>
+<div class="bg-fx" aria-hidden="true"></div>
+
+<nav class="nav" id="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="#top" aria-label="cann-ebpf 首页">
+      <span class="mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none">
+          <rect x="1" y="1" width="30" height="30" rx="9" stroke="rgba(255,255,255,.16)" />
+          <path d="M6.5 19.5l4.2-8.4 4.9 10.2 4.2-7.4 5.2 5.1" stroke="url(#g1)" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" />
+          <circle cx="25.4" cy="9" r="2.1" fill="#43e0a0" />
+          <defs><linearGradient id="g1" x1="6" y1="20" x2="26" y2="10" gradientUnits="userSpaceOnUse"><stop stop-color="#8b7cff" /><stop offset="1" stop-color="#2ad4f0" /></linearGradient></defs>
+        </svg>
+      </span>
+      <span class="name">cann<em>-ebpf</em></span>
+      <span class="ver">v0.7.0</span>
+    </a>
+    <div class="nav-links" id="navLinks">
+      <a href="#host">host 报告</a>
+      <a href="#device">设备指标</a>
+      <a href="#metrics">更多指标</a>
+      <a href="#sources">数据从哪来</a>
+      <a href="#start">快速开始</a>
+      <a href="report.html">观测报告</a>
+    </div>
+    <div class="nav-right">
+      <a class="btn btn-ghost" href="https://github.com/LIRUILONGS/cann-ebpf" target="_blank" rel="noopener">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        GitHub
+      </a>
+      <a class="btn btn-primary" href="#start">开始使用</a>
+      <button class="nav-toggle" id="navToggle" aria-label="打开导航" aria-expanded="false">☰</button>
+    </div>
+  </div>
+</nav>
+
+<main id="top">
+
+<!-- ============ HERO ============ -->
+<header class="hero">
+  <div class="wrap">
+    <div class="hero-grid">
+      <div>
+        <span class="eyebrow"><span class="dot"></span>eBPF · CANN 9.x · Ascend 910B2</span>
+        <h1 class="hero-title">把主机侧的 CANN 调用，<br /><span class="g">还原成一张可读的图。</span></h1>
+        <p class="hero-sub">
+          cann-ebpf 用 uprobe 记录 libascendcl / libruntime 的主机侧调用与阻塞，
+          用 <span class="inline-code">sample</span> 采 DCMI、HCCS、驱动、进程与主机指标，
+          用 <span class="inline-code">report</span> 生成完全离线的 HTML 报告。
+          只读、不重启目标进程、不联网。
+        </p>
+        <div class="hero-cta">
+          <a class="btn btn-primary" href="#host">看真实指标图表
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8h9M8.5 4l4 4-4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </a>
+          <a class="btn btn-ghost" href="https://github.com/LIRUILONGS/cann-ebpf" target="_blank" rel="noopener">查看源码</a>
+          <a class="btn btn-ghost" href="report.html">完整观测报告</a>
+        </div>
+        <div class="hero-note">
+          <span><i></i>root / CAP_BPF 即可</span>
+          <span><i></i>纯 Go 单二进制，linux/arm64</span>
+          <span><i></i>报告离线打开</span>
+        </div>
+      </div>
+
+      <div class="hero-card reveal">
+        <div class="hc-head">
+          <span class="hc-dots"><i></i><i></i><i></i></span>
+          <span>report.html · vllm-ascend · 10m</span>
+        </div>
+        <div class="hc-body">
+          <div class="hc-row"><span class="k">host spans</span><span class="v"><b>424,737</b> / 610.2 s</span></div>
+          <div class="hc-row"><span class="k">CANN 函数</span><span class="v">15 个 · 6 类</span></div>
+          <div class="hc-row"><span class="k">p50 / p95 / p99</span><span class="v">9.4 µs / 19.8 µs / 2.49 ms</span></div>
+          <div class="hc-row"><span class="k">off-CPU / futex</span><span class="v">13.39 s / 0.80 s</span></div>
+          <div class="hero-spark" id="heroSpark" aria-label="p95 时延随采集时间变化"></div>
+          <div class="hc-tags"><span>uprobe</span><span>DCMI</span><span>HCCS</span><span>driver</span><span>flamegraph</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="stats reveal">
+      <div class="stat"><div class="num" data-count="424737">0</div><div class="lbl">一次 run 的 host spans</div></div>
+      <div class="stat"><div class="num" data-count="15">0</div><div class="lbl">CANN host 函数</div></div>
+      <div class="stat"><div class="num" data-count="610.2" data-decimals="1" data-suffix=" s">0</div><div class="lbl">采集窗口</div></div>
+      <div class="stat"><div class="num" data-count="8" data-prefix="" data-suffix=" × 910B2">0</div><div class="lbl">Ascend 加速卡</div></div>
+      <div class="stat"><div class="num" data-count="148">0</div><div class="lbl">单份报告内嵌图表</div></div>
+      <div class="stat"><div class="num" data-count="0" data-suffix=" 重启">0</div><div class="lbl">对目标进程的侵入</div></div>
+    </div>
+  </div>
+</header>
+
+<!-- ============ CAPABILITIES ============ -->
+<section id="capabilities">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="sec-label">Capabilities</span>
+      <h2 class="sec-title">观测的是主机侧，不是猜出来的算力</h2>
+      <p class="sec-desc">uprobe 挂在用户态 CANN 库上，kprobe 挂在驱动入口，perf_event 采内核栈，DCMI / npu-smi 直读设备固件。每一类指标都标清来源与边界。</p>
+    </div>
+    <div class="caps">
+      <div class="cap reveal">
+        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.7"><path d="M3 12h4l2.5-6 4 12L16 12h5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <h3>host span</h3>
+        <p>37 个 CANN 函数 entry/exit 配对，记录调用耗时；不重启、不改写目标进程。</p>
+        <span class="cmd">attach --pid …</span>
+      </div>
+      <div class="cap reveal">
+        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.7"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2" stroke-linecap="round"/></svg></span>
+        <h3>off-CPU / futex</h3>
+        <p>把等待从耗时里拆出来：线程是在跑，还是在锁、调度、IO 上被挂住。</p>
+        <span class="cmd">attach --blocking on</span>
+      </div>
+      <div class="cap reveal">
+        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.7"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 15V9M12 15v-3M16 15V7" stroke-linecap="round"/></svg></span>
+        <h3>硬件基础指标</h3>
+        <p>HBM、AICore、功耗、温度，按卡采集，按卡画线。</p>
+        <span class="cmd">sample --npu-smi</span>
+      </div>
+      <div class="cap reveal">
+        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.7"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5" /></svg></span>
+        <h3>DCMI 扩展</h3>
+        <p>AIVector / AICPU / CtrlCPU、频率、HBM 温度、ECC、电压、PCIe 与 health error。</p>
+        <span class="cmd">sample --dcmi-ext</span>
+      </div>
+      <div class="cap reveal">
+        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.7"><path d="M4 7h16M4 12h16M4 17h16" stroke-linecap="round"/><circle cx="8" cy="7" r="2" fill="#05060b"/><circle cx="16" cy="12" r="2" fill="#05060b"/><circle cx="11" cy="17" r="2" fill="#05060b"/></svg></span>
+        <h3>HCCS 链路</h3>
+        <p>逐 lane 的 tx/rx bytes、packets、retry、error 与 link speed，被动计数不执行 hccs-bw。</p>
+        <span class="cmd">sample --hccs</span>
+      </div>
+      <div class="cap reveal">
+        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.7"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h3v4H7zM14 10h3v4h-3z" /></svg></span>
+        <h3>NPU 驱动层</h3>
+        <p>ioctl、DMA/IOVA、HDC、SVM/XSMEM、任务门铃；无符号时明确写 unavailable，不画空图。</p>
+        <span class="cmd">sample --driver --pid …</span>
+      </div>
+      <div class="cap reveal">
+        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.7"><path d="M4 18l4-6 3 3 4-8 5 5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <h3>内核栈火焰图</h3>
+        <p>99Hz perf_event 采样 host 内核栈，定位驱动、ioctl、DMA、SMMU、锁与调度 hot path。</p>
+        <span class="cmd">stacks --freq 99</span>
+      </div>
+      <div class="cap reveal">
+        <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.7"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v5h4M9 13h7M9 17h5" stroke-linecap="round"/></svg></span>
+        <h3>离线报告</h3>
+        <p>单文件 HTML，图全部内嵌；不 attach、不采样、不联网，拷走就能复盘。</p>
+        <span class="cmd">report --input …</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ HOST REPORT ============ -->
+<section id="host">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="sec-label">Host spans · real run</span>
+      <h2 class="sec-title">一次 10 分钟采集，能读出什么</h2>
+      <p class="sec-desc">
+        数据来自 <span class="inline-code">full-600s-20261127T1955Z</span>：424,737 个 host span、610.2 s 窗口、15 个 CANN 函数、8 张 910B2。
+        下图全部由这次 run 的 JSON 直接渲染，没有手工造点。悬停读数，点图例可开关序列。
+      </p>
+    </div>
+
+    <div class="grid-charts" id="gridHost"></div>
+
+    <div class="reveal" style="margin-top:18px">
+      <figure class="shot">
+        <img src="assets/report-10m/host-flamegraph.png" alt="内核栈火焰图：横轴样本数，纵轴栈深度，颜色按帧归类" loading="lazy" />
+        <figcaption>内核栈火焰图（真实报告截图）· 横轴 = 样本数，纵轴 = 栈深度，可点选放大、搜索高亮</figcaption>
+      </figure>
+    </div>
+
+    <div class="reveal" style="margin-top:16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;color:var(--dim);font-size:12.5px">
+      <span class="inline-code">host span ≠ 算子执行时间</span>
+      <span>uprobe 只覆盖主机侧调用；AI Core 的算子执行时间不在其中，报告里会明确标注。</span>
+    </div>
+    <div class="reveal" style="margin-top:22px">
+      <a class="btn btn-primary" href="report.html">打开完整观测报告 · 68 张图 + 指标说明
+        <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8h9M8.5 4l4 4-4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </a>
+    </div>
+  </div>
+</section>
+
+<!-- ============ DEVICE ============ -->
+<section id="device">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="sec-label">Device · DCMI / HCCS</span>
+      <h2 class="sec-title">8 张卡 × 38 个 DCMI 指标 × 9 个 HCCS 指标</h2>
+      <p class="sec-desc">
+        DCMI 与 npu-smi 直读设备固件状态快照，能分卡。每张图 8 条卡线；缺失采样如实断线，不补 0。
+        HCCS 的 tx/rx 是累计 counter，retry / error 应长期为 0。悬停可看逐卡数值，图例可单独隐藏某张卡。
+      </p>
+    </div>
+    <div class="grid-charts" id="gridDevice"></div>
+  </div>
+</section>
+
+<!-- ============ MORE METRICS ============ -->
+<section id="metrics">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="sec-label">Everything else</span>
+      <h2 class="sec-title">进程、主机、推理服务、驱动层，各看各的账本</h2>
+      <p class="sec-desc">procfs / sysfs 是内核维护好的账本，eBPF 读不了；Prometheus 提供推理侧指标。这里按来源分组，不混在一起装作一个数。</p>
+    </div>
+    <div class="tabs reveal" id="metricTabs">
+      <button class="tab active" data-tab="proc">进程 · 9</button>
+      <button class="tab" data-tab="system">主机 · 11</button>
+      <button class="tab" data-tab="orinfer">Orinfer · 6</button>
+      <button class="tab" data-tab="driver">驱动层 · 5</button>
+    </div>
+    <div class="tab-panel active" id="panel-proc"><div class="grid-charts" id="gridProc"></div></div>
+    <div class="tab-panel" id="panel-system"><div class="grid-charts" id="gridSystem"></div></div>
+    <div class="tab-panel" id="panel-orinfer"><div class="grid-charts" id="gridOrinfer"></div></div>
+    <div class="tab-panel" id="panel-driver"><div class="grid-charts" id="gridDriver"></div></div>
+  </div>
+</section>
+
+<!-- ============ SOURCES ============ -->
+<section id="sources">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="sec-label">Data provenance</span>
+      <h2 class="sec-title">每个数字都知道自己从哪来</h2>
+      <p class="sec-desc">报告里的每一类曲线都带 source 与 confidence。采集不到就写不可用，不用零值糊过去。</p>
+    </div>
+    <div class="src-grid">
+      <div class="src-item reveal"><span class="badge">uprobe</span><div><b>host span</b><p>libascendcl / libruntime 的 entry/exit 配对。<span class="note">不含 AI Core 算子执行时间</span>，不是算子级。</p></div></div>
+      <div class="src-item reveal"><span class="badge">sched</span><div><b>off-CPU / futex</b><p>记录 host 线程离 CPU 的区间与 futex 等待，把阻塞从总耗时里拆出来。</p></div></div>
+      <div class="src-item reveal"><span class="badge">DCMI</span><div><b>设备固件状态</b><p>8 卡可分辨，10 s 周期快照；利用率、频率、HBM、ECC、电压、PCIe、健康。</p></div></div>
+      <div class="src-item reveal"><span class="badge">npu-smi</span><div><b>HBM 扩展 / HCCS</b><p>30 s 周期；HCCS 逐 lane 的累计 tx/rx 与 retry/error，不执行 hccs-bw。</p></div></div>
+      <div class="src-item reveal"><span class="badge">kprobe</span><div><b>NPU 驱动层</b><p>ioctl / HDC / DMA / 门铃。<span class="note">整机聚合，不能分卡</span>：采集端只能看到 /dev/davinci_manager。</p></div></div>
+      <div class="src-item reveal"><span class="badge">procfs</span><div><b>进程与主机</b><p>/proc、cgroup v2、/proc/pressure：CPU、RSS、线程、fd、IO、PSI、负载。</p></div></div>
+      <div class="src-item reveal"><span class="badge">Prometheus</span><div><b>vLLM / Orinfer</b><p>拉取 /metrics endpoint：请求数、token、admission / compute / batch 时间。</p></div></div>
+      <div class="src-item reveal"><span class="badge">perf_event</span><div><b>内核栈火焰图</b><p>99Hz 采样目标 host 进程的内核栈，回答“CPU 在内核里跑哪条链”。</p></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ QUICK START ============ -->
+<section id="start">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="sec-label">Quick start</span>
+      <h2 class="sec-title">一条命令，采完就出离线报告</h2>
+      <p class="sec-desc">Go 1.24 交叉编译出纯静态二进制，目标机不需要 Python。attach / stacks 需要 root 或 CAP_BPF + CAP_PERFMON。</p>
+    </div>
+    <div class="steps reveal">
+      <div class="step"><span class="no">STEP 01</span><b>构建 linux/arm64</b><span>CGO_ENABLED=0 交叉编译，产出单个二进制。</span></div>
+      <div class="step"><span class="no">STEP 02</span><b>report-once</b><span>把 attach、stacks、report 串成一条命令，PID 显式传入。</span></div>
+      <div class="step"><span class="no">STEP 03</span><b>离线打开</b><span>report.html 内嵌全部图表，不联网也能复盘。</span></div>
+    </div>
+    <div class="term reveal">
+      <div class="term-head"><span class="hc-dots"><i></i><i></i><i></i></span><span>bash — cann-ebpf</span></div>
+<pre><span class="c"># 1) 构建（Windows 上交叉编译到 linux/arm64）</span>
+$env:CGO_ENABLED="0"; $env:GOOS="linux"; $env:GOARCH="arm64"
+go build -trimpath -o dist/cann-ebpf-linux-arm64 ./cmd/cann-ebpf
+
+<span class="c"># 2) 采 host span + 内核栈，生成报告；不发压测请求</span>
+<span class="n">PID</span>=$(pgrep -f <span class="s">'/opt/orinfer/bin/orinfer serve'</span> | head -1)
+./cann-ebpf-linux-arm64 <span class="k">report-once</span> \
+  --pid <span class="s">"$PID"</span> --profile orinfer \
+  --profiles-dir /opt/cann-ebpf/profiles \
+  --duration <span class="n">10m</span> \
+  --out <span class="s">"runs/report-orinfer-$(date -u +%Y%m%dT%H%M%SZ)"</span>
+
+<span class="c"># 3) 打开报告（完全离线）</span>
+<span class="p">open</span> runs/report-orinfer-*/report.html</pre>
+    </div>
+    <div class="hero-note reveal" style="margin-top:16px">
+      <span><i></i>多进程 vLLM 用 <span class="inline-code">cann-ebpf pids --profile vllm-ascend</span> 一次拿全 PID</span>
+      <span><i></i>压测另用 <span class="inline-code">scripts/run_sweep.sh</span></span>
+    </div>
+  </div>
+</section>
+
+<!-- ============ PRINCIPLES ============ -->
+<section id="principles">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="sec-label">Design rules</span>
+      <h2 class="sec-title">宁可标不可用，也不编一条曲线</h2>
+    </div>
+    <div class="principles">
+      <div class="pr reveal"><div class="k">READ-ONLY</div><h3>全程只读</h3><p>不修改目标内存、不写目标配置、不重启服务；attach 退出即恢复。</p></div>
+      <div class="pr reveal"><div class="k">HONEST</div><h3>缺符号就显式降级</h3><p>内核符号缺失时，驱动指标写 unavailable，而不是画一条 0。</p></div>
+      <div class="pr reveal"><div class="k">NO FILL</div><h3>缺失采样不补 0</h3><p>DCMI 采集断点保持断线，避免把“没采到”误读成“掉到 0”。</p></div>
+      <div class="pr reveal"><div class="k">OFFLINE</div><h3>报告零联网</h3><p>报告生成与打开都不访问网络，适合隔离环境与事后取证。</p></div>
+      <div class="pr reveal"><div class="k">SCOPED</div><h3>先说清边界</h3><p>host span 不是算子耗时，驱动层不能分卡，火焰图不是请求数。</p></div>
+      <div class="pr reveal"><div class="k">REPRODUCIBLE</div><h3>可复核</h3><p>manifest / summary / meta 记录窗口、样本数、覆盖率与降级原因。</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CTA ============ -->
+<section>
+  <div class="wrap">
+    <div class="cta-band reveal">
+      <h2>先看一次真实的 10 分钟报告</h2>
+      <p>所有图表都由仓库内的真实 run 数据渲染。想在自己的 910B2 上跑，克隆仓库、编译、一条 report-once。</p>
+      <div class="hero-cta">
+        <a class="btn btn-primary" href="https://github.com/LIRUILONGS/cann-ebpf" target="_blank" rel="noopener">GitHub 仓库</a>
+        <a class="btn btn-ghost" href="https://github.com/LIRUILONGS/cann-ebpf/blob/main/docs/USAGE.md" target="_blank" rel="noopener">完整操作手册</a>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="foot">
+      <div>
+        <a class="brand" href="#top" style="margin-bottom:10px">
+          <span class="mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none">
+              <rect x="1" y="1" width="30" height="30" rx="9" stroke="rgba(255,255,255,.16)" />
+              <path d="M6.5 19.5l4.2-8.4 4.9 10.2 4.2-7.4 5.2 5.1" stroke="#2ad4f0" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </span>
+          <span class="name">cann<em>-ebpf</em></span>
+        </a>
+        <p>CANN / vLLM-Ascend 的主机侧只读观测工具。eBPF + procfs + DCMI，离线 HTML 报告。</p>
+      </div>
+      <div class="foot-links">
+        <div class="foot-col">
+          <h5>文档</h5>
+          <a href="https://github.com/LIRUILONGS/cann-ebpf/blob/main/docs/USAGE.md">USAGE.md</a>
+          <a href="https://github.com/LIRUILONGS/cann-ebpf/blob/main/docs/METRICS-CATALOG.md">指标目录</a>
+          <a href="report.html">观测报告</a>
+          <a href="https://github.com/LIRUILONGS/cann-ebpf/blob/main/docs/STACKS-FLAMEGRAPH.md">火焰图</a>
+          <a href="https://github.com/LIRUILONGS/cann-ebpf/blob/main/docs/DIAGNOSE.md">诊断</a>
+        </div>
+        <div class="foot-col">
+          <h5>项目</h5>
+          <a href="https://github.com/LIRUILONGS/cann-ebpf">GitHub</a>
+          <a href="https://github.com/LIRUILONGS/cann-ebpf/releases">Releases</a>
+          <a href="https://github.com/LIRUILONGS/cann-ebpf/blob/main/README.md">README</a>
+          <a href="https://github.com/LIRUILONGS/cann-ebpf/issues">Issues</a>
+        </div>
+      </div>
+    </div>
+    <div class="foot-bottom">
+      <span>真实数据：full-600s-20261127T1955Z · 424,737 spans · 8 × Ascend 910B2</span>
+      <span>页面内图表由 ECharts 渲染 · 数据源为仓库内 JSON</span>
+    </div>
+  </div>
+</footer>
+
+<script src="vendor/echarts.min.js"></script>
+<script src="assets/site.js?v=20261129"></script>
+</body>
+</html>
