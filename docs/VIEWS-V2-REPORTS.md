@@ -29,8 +29,8 @@
 | `change_point` | ✅ | ✅ | —（需 ≥5 分钟 metrics；真实 run 为 10 分钟） |
 | `service_topology` | ✅ | ✅ | — |
 
-> 合成 run 的 `load_latency` 未造 sweep；真实 run 的 `change_point` 因窗口不足而不可用——两者都是
-> 契约要求的“缺证据显示原因”，不是渲染失败。
+> 合成 run 的 `load_latency` 未造 sweep；真实 run 的 `critical_path`/`slack_cdf` 缺同窗口 device 证据、
+> `roofline` 缺 `ops.jsonl` 与显式峰值——这些都是契约要求的“缺证据显示原因”，不是渲染失败。
 
 ## 3. 截图
 
