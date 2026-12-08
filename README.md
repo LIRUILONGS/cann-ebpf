@@ -20,6 +20,7 @@ CANN / vLLM-Ascend 的**主机侧只读观测工具**：用 eBPF uprobe 记录�
 | 内存 / IOMMU 指标 | `cann-ebpf sample --memory --pid <pid>` | memcpy 尺寸分布、IOVA 分配/释放路径、rcache 命中；内核 eBPF，需 root |
 | 网络指标 | `cann-ebpf sample --network --pid <pid>` | tcp send/recv、重传、丢包、dev_queue_xmit；内核 eBPF，需 root |
 | **内核栈火焰图** | `cann-ebpf stacks` | 对目标 host 进程做 99Hz 内核栈采样，输出 `stacks.folded` |
+| **跨 run 语义 profile** | `cann-ebpf profile` | 只读，把单/多 run 折叠成 summary/folded/pprof/json，并支持 `profile diff` 跨 run 差分 |
 | 进程/cgroup/system 指标 | `cann-ebpf sample` | procfs、cgroup v2、主机系统 |
 | Prometheus 指标 | `cann-ebpf sample --prometheus ...` | vLLM/Orinfer 等 endpoint |
 | 离线报告 | `cann-ebpf report` | 只读，生成单文件 HTML |
@@ -1006,6 +1007,9 @@ chmod +x cann-ebpf-linux-arm64
 - [scripts/bench-baseline.sh](scripts/bench-baseline.sh)：一次采集出基线（报告 + 诊断 + 可对比的 summary.csv），换引擎前后用同一口径
 - [docs/USAGE.md](docs/USAGE.md)：完整操作手册
 - [docs/STACKS-FLAMEGRAPH.md](docs/STACKS-FLAMEGRAPH.md)：内核栈火焰图采集与报告
+- [docs/PROFILE.md](docs/PROFILE.md)：跨 run 语义 profile（`profile` / `profile diff`）的模型、口径与用法
+- [docs/PROFILE-REAL-RUN.md](docs/PROFILE-REAL-RUN.md)：8×910B2 真机验证报告（数字、安全边界、复现命令）
+- [docs/ARCHITECTURE-OPTIMIZATION.md](docs/ARCHITECTURE-OPTIMIZATION.md)：读模型/视图分层与 roadmap
 - [docs/DIAGNOSE.md](docs/DIAGNOSE.md)：诊断输出说明
 - [docs/METRICS-CATALOG.md](docs/METRICS-CATALOG.md)：指标目录
 - [docs/MSPROF-COLLECT.md](docs/MSPROF-COLLECT.md)：算子级数据怎么用 msprof 采一次（接管启动、导出、`ops` 出报告）

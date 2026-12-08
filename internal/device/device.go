@@ -107,26 +107,50 @@ func (s Span) Validate() error {
 	return nil
 }
 
-// ReadSpans decodes device JSONL. Malformed lines fail with a one-based line
-// number; blank lines are ignored.
-func ReadSpans(r io.Reader) ([]Span, error) {
+// ScanSpans decodes device JSONL one record at a time. Malformed lines fail
+// with a one-based line number; blank lines are ignored. A non-nil error from
+// yield stops the scan and is returned.
+//
+// Records are yielded in file order. Callers that need timestamp order should
+// use ReadSpans, which sorts after decoding.
+func ScanSpans(r io.Reader, yield func(Span) error) error {
+	if yield == nil {
+		return fmt.Errorf("yield function is nil")
+	}
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 64*1024), 16*1024*1024)
-	var spans []Span
 	line := 0
 	for scanner.Scan() {
 		line++
 		raw := bytes.TrimSpace(scanner.Bytes())
+		// Tolerate a UTF-8 BOM on the first line, as with runlog.ScanSpans.
+		if line == 1 {
+			raw = bytes.TrimPrefix(raw, []byte{0xEF, 0xBB, 0xBF})
+		}
 		if len(raw) == 0 {
 			continue
 		}
 		var span Span
 		if err := json.Unmarshal(raw, &span); err != nil {
-			return spans, fmt.Errorf("line %d: %w", line, err)
+			return fmt.Errorf("line %d: %w", line, err)
 		}
-		spans = append(spans, span)
+		if err := yield(span); err != nil {
+			return fmt.Errorf("line %d: %w", line, err)
+		}
 	}
-	if err := scanner.Err(); err != nil {
+	return scanner.Err()
+}
+
+// ReadSpans decodes device JSONL and returns records sorted by start time.
+// Malformed lines fail with a one-based line number; blank lines are ignored.
+// Partial results are returned together with the error.
+func ReadSpans(r io.Reader) ([]Span, error) {
+	var spans []Span
+	err := ScanSpans(r, func(span Span) error {
+		spans = append(spans, span)
+		return nil
+	})
+	if err != nil {
 		return spans, err
 	}
 	sort.SliceStable(spans, func(i, j int) bool {

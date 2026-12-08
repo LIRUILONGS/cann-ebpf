@@ -209,6 +209,7 @@ func cmdAttach(args []string) int {
 	result, err := probes.Run(probes.Options{
 		Context: ctx, PIDs: pids, ProcRoot: *procRoot, Profile: profile.Doc,
 		ProfileName: profile.Name, Duration: *duration, OutputDir: *outputDir,
+		ToolVersion: toolVersion,
 		MinDuration: *minDuration, ContextSocket: contextSocketPath,
 		Blocking:         probes.BlockingMode(*blockingMode),
 		HardwareMode:     *hardwareMode,

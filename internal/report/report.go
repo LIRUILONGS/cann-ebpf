@@ -13,6 +13,7 @@ import (
 	"cann-ebpf/internal/device"
 	"cann-ebpf/internal/diagnose"
 	"cann-ebpf/internal/hardware"
+	"cann-ebpf/internal/profile"
 	"cann-ebpf/internal/runlog"
 )
 
@@ -510,15 +511,11 @@ func spanEnd(span runlog.Span) int64 {
 	return spanStart(span) + spanDurationNS(span)
 }
 
+// spanDurationNS is the report's canonical wall-duration projection. It is
+// delegated to the shared profile read model so report and profile cannot drift
+// on duration fallbacks (duration_ns, else end-start, never negative).
 func spanDurationNS(span runlog.Span) int64 {
-	if span.DurationNS > 0 {
-		return span.DurationNS
-	}
-	duration := spanEnd(span) - spanStart(span)
-	if duration < 0 {
-		return 0
-	}
-	return duration
+	return profile.OpFromSpan(span).WallNS
 }
 
 func buildRunInfo(in *diagnose.Input, spans []runlog.Span) RunInfo {
@@ -728,18 +725,15 @@ func buildCategories(spans []runlog.Span) []CategoryRow {
 		totalNS int64
 	}
 	byCategory := map[string]*agg{}
-	for _, span := range spans {
-		category := span.Category
-		if category == "" {
-			category = "other"
-		}
+	for _, view := range reportOps(spans) {
+		category := view.displayCategory()
 		entry := byCategory[category]
 		if entry == nil {
 			entry = &agg{}
 			byCategory[category] = entry
 		}
 		entry.count++
-		entry.totalNS += spanDurationNS(span)
+		entry.totalNS += view.wallNS()
 	}
 	rows := make([]CategoryRow, 0, len(byCategory))
 	for category, entry := range byCategory {
@@ -761,20 +755,16 @@ func buildCategories(spans []runlog.Span) []CategoryRow {
 
 func buildFunctions(spans []runlog.Span, opts Options) ([]FunctionRow, map[string]*funcAgg) {
 	aggs := map[string]*funcAgg{}
-	for _, span := range spans {
-		name := span.Function
-		if name == "" {
-			name = "(unknown)"
-		}
-		entry := aggs[name]
+	for _, view := range reportOps(spans) {
+		entry := aggs[view.function]
 		if entry == nil {
-			entry = &funcAgg{category: span.Category}
-			aggs[name] = entry
+			entry = &funcAgg{category: view.category}
+			aggs[view.function] = entry
 		}
 		if entry.category == "" {
-			entry.category = span.Category
+			entry.category = view.category
 		}
-		duration := spanDurationNS(span)
+		duration := view.wallNS()
 		entry.durations = append(entry.durations, duration)
 		entry.totalNS += duration
 		if duration >= opts.SlowThresholdNS {

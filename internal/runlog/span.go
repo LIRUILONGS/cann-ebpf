@@ -252,27 +252,50 @@ func (s *Span) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// ReadSpans decodes JSONL while retaining unknown fields. Blank lines are
-// ignored; malformed records fail with their one-based line number.
-func ReadSpans(r io.Reader) ([]Span, error) {
+// ScanSpans decodes JSONL one record at a time without retaining the whole
+// file. Blank lines are ignored; malformed records fail with their one-based
+// line number. A non-nil error from yield stops the scan and is returned.
+//
+// This is the streaming counterpart of ReadSpans and is the preferred entry
+// point for read models that fold evidence instead of storing it.
+func ScanSpans(r io.Reader, yield func(Span) error) error {
+	if yield == nil {
+		return fmt.Errorf("yield function is nil")
+	}
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 64*1024), 16*1024*1024)
-	var spans []Span
 	lineNo := 0
 	for scanner.Scan() {
 		lineNo++
 		line := bytes.TrimSpace(scanner.Bytes())
+		// Tolerate a UTF-8 BOM on the first line: evidence copied through
+		// Windows tooling sometimes gains one, and the JSON itself is valid.
+		if lineNo == 1 {
+			line = bytes.TrimPrefix(line, []byte{0xEF, 0xBB, 0xBF})
+		}
 		if len(line) == 0 {
 			continue
 		}
 		var span Span
 		if err := json.Unmarshal(line, &span); err != nil {
-			return spans, fmt.Errorf("line %d: %w", lineNo, err)
+			return fmt.Errorf("line %d: %w", lineNo, err)
 		}
+		if err := yield(span); err != nil {
+			return fmt.Errorf("line %d: %w", lineNo, err)
+		}
+	}
+	return scanner.Err()
+}
+
+// ReadSpans decodes JSONL while retaining unknown fields. Blank lines are
+// ignored; malformed records fail with their one-based line number. Partial
+// results are returned together with the error so callers can report how far
+// the evidence was read.
+func ReadSpans(r io.Reader) ([]Span, error) {
+	var spans []Span
+	err := ScanSpans(r, func(span Span) error {
 		spans = append(spans, span)
-	}
-	if err := scanner.Err(); err != nil {
-		return spans, err
-	}
-	return spans, nil
+		return nil
+	})
+	return spans, err
 }

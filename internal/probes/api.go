@@ -12,7 +12,10 @@ import (
 	"cann-ebpf/internal/runlog"
 )
 
-const DefaultToolVersion = "0.6.0-m2"
+// DefaultToolVersion is the fallback recorded in manifest.json when the caller
+// does not set Options.ToolVersion. Keep it in sync with cmd/cann-ebpf/main.go
+// toolVersion; the CLI always passes its own value.
+const DefaultToolVersion = "0.8.0"
 
 type Options struct {
 	Context          context.Context
