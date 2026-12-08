@@ -225,7 +225,7 @@ msPTI 数据上的 `kind` 分布。这些需要目标机证据，按项目惯例
 > 结论：P1-2 的**数据层**已验证可行，但**呈现层**需要按 main 的新 report 架构重做，不能整段回灌。
 
 本分支（profile + P1-1）交付二进制：18,766,274 bytes，SHA-256
-`68539cfbf1f4c1e2f695def3e6e542f48c107e4b5384e5cffeabc48e9bae1cba`；
+`2d0dfa3606b672dc2696f4008115f47b0c6e01a75247b0ea6b694f399765b388`；
 profile 真机证据（`docs/PROFILE-REAL-RUN.md`）由 0.7.0 基线 `35ccf6da…91bf5` 采集，
 合入 0.8.0 后用同一证据重跑，`total=85662326762 / ops=1063565` 与原文一致。
 
