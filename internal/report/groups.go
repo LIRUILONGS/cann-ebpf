@@ -27,6 +27,7 @@ var AllGroups = []Group{
 	{ID: "device", Title: "设备与链路", Question: "卡健康吗、8 卡链路通不通", Needs: "DCMI / npu-smi"},
 	{ID: "driver", Title: "驱动层", Question: "命令在驱动里排了多久", Needs: "driver-ebpf 指标"},
 	{ID: "memnet", Title: "内存与网络", Question: "内存搬运与网络栈是不是瓶颈", Needs: "memnet/net 指标"},
+	{ID: "views", Title: "十视图", Question: "关键路径、Roofline、A/B 与变化点", Needs: "spans + 可选 ops/events/metrics/sweep"},
 	{ID: "runtime", Title: "进程与主机", Question: "host 资源紧不紧、推理端排队吗", Needs: "proc/system/prometheus"},
 	{ID: "ops", Title: "算子级", Question: "哪个算子慢、搬了多少字节", Needs: "msprof（独立 `cann-ebpf ops`）"},
 	{ID: "baseline", Title: "机器基线", Question: "这台机器是什么配置", Needs: "独立 `cann-ebpf baseline`"},
@@ -44,13 +45,14 @@ var groupSections = map[string][]string{
 	"device":   {"device", "s-hccs"},
 	"driver":   {"driver"},
 	"memnet":   {"memnet"},
+	"views":    {"s-views"},
 	"runtime":  {"runtime"},
 	"ops":      {"s-ops"},
 }
 
 // allSectionIDs is every section the template can render. Anything not selected
 // is hidden, so an unknown future section stays hidden until it is mapped.
-var allSectionIDs = []string{"guide", "s-verdicts", "host", "s-probestats", "s-memcpy", "s-doorbell", "s-hccs", "device", "runtime", "driver", "memnet", "flame", "s-ops"}
+var allSectionIDs = []string{"guide", "s-verdicts", "host", "s-views", "s-probestats", "s-memcpy", "s-doorbell", "s-hccs", "device", "runtime", "driver", "memnet", "flame", "s-ops"}
 
 // GroupIDs returns the ids in declaration order.
 func GroupIDs() []string {

@@ -75,6 +75,12 @@ func buildReportViewsV2(input viewsV2BuildInput) ReportViewsV2 {
 
 	views.LoadLatency = buildLoadLatencyView(paths.sweep)
 
+	// Critical path, summed delay and slack share one DAG. Building it once keeps
+	// the three views consistent: slack is derived from the same node set.
+	views.CriticalPath = BuildCriticalPath(input.spans, input.devices)
+	views.SummedDelay = BuildSummedDelay(views.CriticalPath)
+	views.SlackCDF = BuildSlackCDF(views.CriticalPath)
+
 	offCPUOptions := OffCPUOptions{
 		WindowStartNS: input.windowStartNS,
 		MaxRows:       input.opts.MaxSpanPoints,
@@ -82,8 +88,144 @@ func buildReportViewsV2(input viewsV2BuildInput) ReportViewsV2 {
 	}
 	views.OffCPU = BuildOffCPU(input.spans, offCPUOptions)
 	views.OperatorTreemap = BuildOperatorTreemap(input.spans, input.devices)
+	views.Roofline = buildRooflineView(paths.ops, input.opts)
+	views.ABDiff = buildABDiffView(input.opts)
+	views.ChangePoint = buildChangePointView(input.metrics, paths.events, input.windowStartNS)
 	views.ServiceTopology = buildTopologyView(paths.otel, input.spans, input.opts.TopologyRootService)
 	return views
+}
+
+// buildRooflineView loads per-op evidence from ops.jsonl. Missing evidence keeps
+// the view unavailable; no FLOPs or bandwidth value is ever estimated.
+func buildRooflineView(opsPath string, opts Options) RooflineData {
+	rooflineOptions := RooflineOptions{
+		PeakTFLOPS: opts.RooflinePeakTFLOPS,
+		PeakGBPS:   opts.RooflinePeakGBPS,
+		DType:      opts.RooflineDType,
+	}
+	if strings.TrimSpace(opsPath) == "" {
+		return BuildRoofline(nil, rooflineOptions)
+	}
+	ops := make([]RooflineOp, 0)
+	err := scanJSONLFile(opsPath, func(line int, raw []byte) error {
+		var op RooflineOp
+		if err := json.Unmarshal(raw, &op); err != nil {
+			return fmt.Errorf("line %d: %w", line, err)
+		}
+		ops = append(ops, op)
+		return nil
+	})
+	if err != nil {
+		data := BuildRoofline(nil, rooflineOptions)
+		data.Status = viewsV2Unavailable(fmt.Sprintf("read ops.jsonl: %v", err), "ops.jsonl")
+		return data
+	}
+	return BuildRoofline(ops, rooflineOptions)
+}
+
+// buildChangePointView runs change-point detection over the metrics series that
+// were already loaded for this report. Events are annotation only: malformed
+// events are ignored with an explicit reason and never attached partially.
+func buildChangePointView(metrics *MetricsData, eventsPath string, windowStartNS int64) ChangePointData {
+	var series []MetricSeries
+	if metrics != nil && metrics.Available {
+		series = metrics.Series
+	}
+	var events []ChangeEvent
+	var eventsErr error
+	if strings.TrimSpace(eventsPath) != "" {
+		events, eventsErr = loadChangeEvents(eventsPath, windowStartNS)
+	}
+	data := BuildChangePoint(series, events, ChangePointOptions{})
+	if eventsErr != nil {
+		// Rebuild without the malformed annotation file so a bad optional input
+		// cannot discard valid metric evidence; say so in the status reason.
+		data = BuildChangePoint(series, nil, ChangePointOptions{})
+		reason := fmt.Sprintf("events.jsonl ignored: %v", eventsErr)
+		if data.Status.Reason != "" {
+			reason = data.Status.Reason + "; " + reason
+		}
+		data.Status.Reason = reason
+	}
+	return data
+}
+
+// buildABDiffView loads both A/B runs read-only. It never fabricates a side: a
+// missing path, unreadable evidence, or an incomplete manifest keeps the view
+// unavailable instead of comparing partial data.
+func buildABDiffView(opts Options) ABDiffData {
+	if strings.TrimSpace(opts.ABAPath) == "" || strings.TrimSpace(opts.ABBRunPath) == "" {
+		return ABDiffData{
+			Status:      viewsV2Unavailable("--ab-a and --ab-b are required", "none"),
+			Metrics:     []ABMetricDelta{},
+			Functions:   []ABFunctionDelta{},
+			Significant: []string{},
+		}
+	}
+	if strings.TrimSpace(opts.ABWorkloadID) == "" {
+		return abDiffUnavailable("--ab-workload-id is required so two runs can be proven comparable", "none")
+	}
+	sideA, err := loadABRunInput(opts.ABAPath, opts.ABWorkloadID)
+	if err != nil {
+		return abDiffUnavailable(fmt.Sprintf("load A: %v", err), "spans+metrics")
+	}
+	sideB, err := loadABRunInput(opts.ABBRunPath, opts.ABWorkloadID)
+	if err != nil {
+		return abDiffUnavailable(fmt.Sprintf("load B: %v", err), "spans+metrics")
+	}
+	return BuildABDiffWithOptions(sideA, sideB, ABDiffOptions{MinMetricSamples: 0, MinFunctionCalls: 0, MinChangePct: 0})
+}
+
+func abDiffUnavailable(reason, source string) ABDiffData {
+	return ABDiffData{
+		Status:      viewsV2Unavailable(reason, source),
+		Metrics:     []ABMetricDelta{},
+		Functions:   []ABFunctionDelta{},
+		Significant: []string{},
+	}
+}
+
+// loadABRunInput reads one side of an A/B comparison from a run directory. Both
+// evidence kinds are optional: metrics-only and spans-only sides are allowed,
+// and a side with neither is rejected instead of being compared as empty.
+func loadABRunInput(path, workloadID string) (ABRunInput, error) {
+	runDir := evidenceRunDir(path)
+	side := ABRunInput{
+		RunID:      filepath.Base(filepath.Clean(path)),
+		WorkloadID: strings.TrimSpace(workloadID),
+	}
+	if data, err := os.ReadFile(filepath.Join(runDir, "manifest.json")); err == nil {
+		var manifest runlog.Manifest
+		if jsonErr := json.Unmarshal(data, &manifest); jsonErr == nil {
+			if manifest.RunID != "" {
+				side.RunID = manifest.RunID
+			}
+			side.Incomplete = manifest.Status != runlog.ManifestStatusComplete
+		}
+	}
+	metricsPath := filepath.Join(runDir, "metrics.jsonl")
+	if info, statErr := os.Stat(metricsPath); statErr == nil && !info.IsDir() {
+		metricsData, loadErr := LoadMetrics(metricsPath, MetricsOptions{MaxSeries: 0})
+		if loadErr != nil {
+			return ABRunInput{}, fmt.Errorf("metrics: %w", loadErr)
+		}
+		if metricsData != nil {
+			side.Metrics = metricsData.Series
+		}
+	}
+	spansPath := filepath.Join(runDir, "spans.jsonl")
+	if info, statErr := os.Stat(spansPath); statErr == nil && !info.IsDir() {
+		input, loadErr := diagnose.Load(spansPath)
+		if loadErr != nil {
+			return ABRunInput{}, fmt.Errorf("spans: %w", loadErr)
+		}
+		functions, _ := buildFunctions(input.Spans, Options{})
+		side.Functions = functions
+	}
+	if len(side.Metrics) == 0 && len(side.Functions) == 0 {
+		return ABRunInput{}, fmt.Errorf("%s has neither metrics.jsonl nor spans.jsonl", runDir)
+	}
+	return side, nil
 }
 
 func resolveViewsV2Paths(opts Options, runDir string) viewsV2Paths {

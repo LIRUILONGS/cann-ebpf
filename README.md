@@ -394,10 +394,19 @@ baseline out=runs/host-a.json,runs/host-a.md,runs/host-a.html cards=8 unavailabl
 | 视图 | 状态 | 前提 |
 |---|---|---|
 | `load_latency` 负载-延迟 | 可用 | 需要 `sweep.json` |
+| `critical_path` 关键路径瀑布 | 可用 | host span + batch/request/trace 上下文；有 device 证据时置信度更高 |
+| `summed_delay` Summed Delay vs Critical Path | 可用 | 由 critical_path 派生 |
+| `slack_cdf` Slack CDF | 可用 | 由 critical_path 派生；节点数 ≥30 |
 | `off_cpu` 阻塞 | 可用 | host span |
 | `operator_treemap` 算子占比 | 可用 | host span |
-| `service_topology` 服务拓扑 | 可用 | host span |
+| `roofline` Roofline | 可用 | 需要 `ops.jsonl`（per-op FLOPs/bytes）+ 显式峰值 |
+| `ab_diff` A/B 差分 | 可用 | 需要 `--ab-a` / `--ab-b` 两次同 workload 完整 run |
+| `change_point` 变化点 | 可用 | 需要 `metrics.jsonl`（≥5 分钟序列）；`events.jsonl` 仅作注释 |
+| `service_topology` 服务拓扑 | 可用 | host span；有 `otel.jsonl` 时 scope=end_to_end |
 | 内核栈火焰图 | 可用 | 需要 `cann-ebpf stacks` 的 `stacks.folded` |
+
+十视图在报告里独立成 `s-views` 分区（`--groups views` 单独导出），共用
+`available / reason / source / confidence` 契约：缺少对应证据时显示 unavailable 及原因，不画空图、不补造数据。
 
 另外有：
 
@@ -426,6 +435,7 @@ cann-ebpf report --input runs/<run> --stacks runs/<run>/stacks --out report.html
 | 页头 | run id、host、内核、窗口、spans / dropped、目标 PID、卡数 | `manifest.json` + span 汇总 | 精确 |
 | 结论 | diagnose 判定与证据（如 `launch_storm`、`memcpy_dominated`） | 探针计数 + 采样 | 判定，非定论 |
 | host 调用 | 分位带、延迟散点、时间×函数热力图、延迟热图、次秒相位、尾 cohort、off-CPU、线程泳道、耗时 treemap | uprobe（ACL/HCCL） | entry/exit 精确 |
+| 十视图 | 关键路径瀑布、Summed Delay、Slack CDF、Roofline、A/B 差分、变化点；另有负载-延迟、off-CPU、算子 treemap、服务拓扑 | spans + 可选 `ops.jsonl`/`events.jsonl`/`metrics.jsonl`/`sweep.json` | 有证据才 available |
 | 设备与链路 | DCMI 利用率/频率/HBM/温度/功耗/ECC/PCIe；HCCS 速率/流量/错误 | DCMI 固件、npu-smi | 周期快照 |
 | 进程 / 主机 / 推理 | procfs 账本、PSI 压力、磁盘网络、Orinfer `/metrics` | procfs、sysfs、Prometheus | 周期采样 |
 | 驱动 | ioctl / HDC / 任务门铃 / DMA-IOVA 的调用量与分位延迟 | kprobe | counter + 采样 |

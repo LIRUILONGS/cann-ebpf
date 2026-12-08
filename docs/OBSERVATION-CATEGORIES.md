@@ -18,6 +18,7 @@
 | `device` | 设备与链路 | 卡本身健康吗；8 卡之间链路通不通、流量偏不偏 | DCMI、npu-smi（`info` / `-t board` / `-t topo` / `-t hccs`） | DCMI 38 指标（利用/频率、HBM/温度/功耗、ECC/PCIe/健康）、HCCS 链路/流量/错误、卡状态表、HCCS 判定 |
 | `driver` | 驱动层 | 命令在内核驱动里排了多久；门铃/DMA 是否异常 | kprobe / tracepoint（ioctl、HDC、任务门铃、DMA/IOVA、SVM） | ioctl/HDC/任务门铃/DMA-IOVA/memmap 各图、采集器健康、按卡归属 |
 | `memnet` | 内存与网络 | 内存搬运和网络栈是不是瓶颈 | mem_net eBPF + 指标 | memcpy 尺寸/方向、IOVA 尺寸与慢路径、DMA/memcpy 比值、分配方式、HBM 水位/带宽/温度、TCP 发送尺寸与重传、探针健康 |
+| `views` | 十视图 | 关键路径、Slack、Roofline、A/B、变化点 | spans + 可选 `ops.jsonl` / `events.jsonl` / `metrics.jsonl` / `sweep.json` / `--ab-a`+`--ab-b` | `views_v2` 十视图：critical_path / summed_delay / slack_cdf / roofline / ab_diff / change_point / load_latency / off_cpu / operator_treemap / service_topology，均带 available/reason |
 | `runtime` | 进程、主机与推理服务 | host 侧资源紧不紧；推理端在排队还是执行慢 | procfs、sysfs、Prometheus | proc 16 指标、system 51 指标、Orinfer 17 指标（请求/队列/token/TTFT） |
 | `ops` | 算子级 | 具体哪个算子慢、搬了多少字节、算力利用率多少 | msprof op-level trace | op 聚合表、按算子耗时/FLOPs/带宽排序 |
 | `baseline` | 机器基线 | 这台机器是什么配置；卡和网卡挂在哪 | sysfs、DMI、npu-smi、version.info | 整机拓扑图（NUMA × CPU/内存 × NPU/网卡 × HCCS）、NUMA 归属表、各部件清单 |
@@ -30,12 +31,13 @@
 
 ## 2. 报告分组 → 类别
 
-当前单文件报告的 7 个 section 与类别的对应关系（`internal/report/template.html`）：
+当前单文件报告的 section 与类别的对应关系（`internal/report/template.html`）：
 
 | section id | 标题 | 类别 |
 |---|---|---|
 | `guide` | 先读这四段 / 先看结论 / 提交路径 / memcpy 方向 / HCCS 复位 / 门铃比值 | `verdicts`（导读与判定） |
 | `host` | 主机侧 CANN 调用 | `host` + `blocking` |
+| `s-views` | 十视图：关键路径、Roofline、A/B 与变化点 | `views` |
 | `device` | 设备状态与卡间链路 | `device` |
 | `runtime` | 进程、主机与推理服务 | `runtime` |
 | `driver` | NPU 驱动层 | `driver` |

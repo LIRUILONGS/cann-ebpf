@@ -213,6 +213,20 @@ h2.sec-title { font-size: clamp(26px, 3vw, 40px); line-height: 1.12; letter-spac
 
 .chart-fallback { display: grid; place-items: center; height: 100%; color: var(--dim); font-size: 12px; font-family: var(--mono); }
 
+/* ten production views (views_v2 contract) */
+.views-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.view-card {
+  border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 14px 14px 8px;
+  background: linear-gradient(180deg, rgba(15,17,27,.78), rgba(8,9,15,.82)); min-width: 0;
+}
+.view-card.unavailable { opacity: .62; }
+.view-card header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
+.view-card h4 { font-size: 13px; margin: 0; font-weight: 650; }
+.view-card .sub { font-size: 11px; color: var(--dim); margin: 2px 0 6px; }
+.view-card .badge { font-family: var(--mono); font-size: 10px; border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; color: var(--muted); white-space: nowrap; }
+.view-card .view-chart { height: 214px; }
+@media (max-width: 900px) { .views-grid { grid-template-columns: 1fr; } }
+
 /* stat tiles for driver health */
 .health-tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; padding: 6px 0; }
 .health-tile { border: 1px solid var(--line); border-radius: 9px; padding: 9px 10px; background: rgba(255,255,255,.025); }
@@ -623,6 +637,17 @@ footer { border-top: 1px solid var(--line); padding: 40px 0 54px; margin-top: 40
       <p class="sec-desc">挂载在 libascendcl / libruntime 上的 entry/exit 配对，记录 CANN 函数的 host 调用耗时。这是主机侧证据，不是算子级。</p>
     </div>
     <div class="grid-charts" id="gridHost"></div>
+  </div>
+</section>
+
+<section id="s-views" style="display:none">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="sec-label">Views · views_v2</span>
+      <h2 class="sec-title">十视图：关键路径、Roofline、A/B 与变化点</h2>
+      <p class="sec-desc">十视图共用 available/reason/source/confidence 契约：缺少对应证据时显示不可用原因，不画空图、不补造数据。关键路径与 Slack 来自 host span 的 batch/trace 上下文，Roofline 需要 ops.jsonl，A/B 需要两次同 workload run，变化点需要 metrics 序列。</p>
+    </div>
+    <div class="views-grid" id="viewsV2Grid"></div>
   </div>
 </section>
 
@@ -3348,6 +3373,147 @@ const DATA = __DATA__;
       windowS.toFixed(3) + " s" + (RUN.host ? " · " + RUN.host : "");
   }
 
+  /* ---- ten production views (views_v2 contract) ---- */
+  var V2_VIEW_DEFS = [
+    ["load_latency", "负载-延迟拐点"],
+    ["critical_path", "关键路径瀑布"],
+    ["summed_delay", "Summed Delay vs Critical Path"],
+    ["slack_cdf", "Slack CDF"],
+    ["off_cpu", "off-CPU ribbon"],
+    ["operator_treemap", "算子 Treemap"],
+    ["roofline", "Roofline"],
+    ["ab_diff", "A/B 差分"],
+    ["change_point", "变化点 / 异常带"],
+    ["service_topology", "服务拓扑"]
+  ];
+  function v2Num(v) { var n = Number(v); return isFinite(n) ? n : null; }
+  function v2Esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function v2Status(v) {
+    var s = (v && v.status) || {};
+    return { available: s.available === true, reason: s.reason || "", source: s.source || "", confidence: s.confidence || "" };
+  }
+  function v2Option(key, view) {
+    var a = panelAxisColors();
+    var o = {
+      grid: { left: 54, right: 18, top: 26, bottom: 36 },
+      tooltip: { trigger: "axis", backgroundColor: "rgba(10,12,20,.94)", borderColor: "rgba(255,255,255,.12)", textStyle: { color: "#c8cfdd", fontSize: 11 } },
+      xAxis: { axisLabel: { color: a.dim, fontSize: 9.5 }, axisLine: { lineStyle: { color: a.axis } }, splitLine: { show: false } },
+      yAxis: { axisLabel: { color: a.dim, fontSize: 9.5 }, splitLine: { lineStyle: { color: a.grid } } }
+    };
+    if (key === "critical_path") {
+      var nodes = (view.nodes || []).slice().sort(function (x, y) { return (v2Num(x.start_ms) || 0) - (v2Num(y.start_ms) || 0); });
+      if (!nodes.length) return null;
+      o.xAxis = { type: "value", name: "duration (ms)", axisLabel: { color: a.dim, fontSize: 9.5 }, splitLine: { lineStyle: { color: a.grid } } };
+      o.yAxis = { type: "category", data: nodes.map(function (n) { return String(n.label || n.id || "node").slice(0, 24); }), axisLabel: { color: a.dim, fontSize: 9 } };
+      o.series = [{ name: "duration", type: "bar", data: nodes.map(function (n) { return v2Num(n.duration_ms) || 0; }), itemStyle: { color: "#7f8fa6", borderRadius: [0, 2, 2, 0] } }];
+      return o;
+    }
+    if (key === "summed_delay") {
+      var cats = view.nodes_by_category || [];
+      if (!cats.length) return null;
+      o.xAxis = { type: "category", data: cats.map(function (c) { return String(c.category || "other"); }), axisLabel: { color: a.dim, fontSize: 9.5 } };
+      o.series = [{ name: "sum (ms)", type: "bar", data: cats.map(function (c) { return v2Num(c.total_ms) || 0; }), itemStyle: { color: "#4cc9f0", borderRadius: [2, 2, 0, 0] }, markLine: { silent: true, symbol: "none", label: { color: "#ffb703", fontSize: 9.5, formatter: "critical path" }, lineStyle: { color: "#ffb703", type: "dashed" }, data: [{ yAxis: v2Num(view.critical_path_ms) || 0 }] } }];
+      return o;
+    }
+    if (key === "slack_cdf") {
+      var pts = view.points || [];
+      if (!pts.length) return null;
+      o.xAxis = { type: "category", data: pts.map(function (p, i) { return String(i + 1); }), name: "sample", axisLabel: { color: a.dim, fontSize: 9.5 } };
+      o.yAxis = { type: "value", name: "slack (ms)", axisLabel: { color: a.dim, fontSize: 9.5 }, splitLine: { lineStyle: { color: a.grid } } };
+      o.series = [{ name: "slack", type: "line", smooth: true, symbol: "none", data: pts.map(function (p) { return v2Num(p.slack_ms) || 0; }), lineStyle: { color: "#2ec4b6" }, areaStyle: { opacity: .12, color: "#2ec4b6" } }];
+      return o;
+    }
+    if (key === "roofline") {
+      var rows = view.points || [];
+      if (!rows.length) return null;
+      o.tooltip = { trigger: "item", backgroundColor: "rgba(10,12,20,.94)", borderColor: "rgba(255,255,255,.12)", textStyle: { color: "#c8cfdd", fontSize: 11 }, formatter: function (p) { return v2Esc(p.data[2]) + "<br/>AI " + p.data[0] + " · " + p.data[1] + " TFLOPS"; } };
+      o.xAxis = { type: "value", name: "arithmetic intensity", axisLabel: { color: a.dim, fontSize: 9.5 }, splitLine: { lineStyle: { color: a.grid } } };
+      o.yAxis = { type: "value", name: "TFLOPS", axisLabel: { color: a.dim, fontSize: 9.5 }, splitLine: { lineStyle: { color: a.grid } } };
+      o.series = [{ type: "scatter", symbolSize: 7, data: rows.map(function (p) { return [v2Num(p.arithmetic_intensity) || 0, v2Num(p.achieved_tflops) || 0, p.op || ""]; }), itemStyle: { color: "#b388ff" } }];
+      return o;
+    }
+    if (key === "ab_diff") {
+      var items = (view.metrics || []).map(function (m) { return { name: String(m.name || ""), value: v2Num(m.difference) || 0 }; });
+      if (!items.length) items = (view.functions || []).map(function (m) { return { name: String(m.function || ""), value: v2Num(m.difference) || 0 }; });
+      if (!items.length) return null;
+      items.sort(function (x, y) { return Math.abs(y.value) - Math.abs(x.value); });
+      items = items.slice(0, 12).reverse();
+      o.xAxis = { type: "value", axisLabel: { color: a.dim, fontSize: 9.5 }, splitLine: { lineStyle: { color: a.grid } } };
+      o.yAxis = { type: "category", data: items.map(function (m) { return m.name.slice(0, 26); }), axisLabel: { color: a.dim, fontSize: 9 } };
+      o.series = [{ name: "difference", type: "bar", data: items.map(function (m) { return m.value; }), itemStyle: { color: "#ffb703", borderRadius: [0, 2, 2, 0] } }];
+      return o;
+    }
+    if (key === "change_point") {
+      var s = (view.series || [])[0];
+      if (!s || !(s.values || []).length) return null;
+      var marks = (view.points || []).map(function (p) { return { xAxis: String(Math.round(v2Num(p.time_ms) || 0)) }; });
+      o.xAxis = { type: "category", data: (s.values || []).map(function (v, i) { return String(i); }), name: "sample", axisLabel: { color: a.dim, fontSize: 9.5 } };
+      o.series = [{ name: String(s.name || "series"), type: "line", symbol: "none", data: s.values, lineStyle: { color: "#4cc9f0" }, markLine: { silent: true, symbol: "none", data: marks, lineStyle: { color: "#ff6b6b", type: "dashed" } } }];
+      return o;
+    }
+    return null;
+  }
+  function v2SummaryText(key, view) {
+    if (key === "load_latency") {
+      var pts = view.points || [];
+      return pts.length ? pts.length + " 档并发 · knee " + (v2Num(view.knee_concurrency) != null ? view.knee_concurrency : "未判定") : "";
+    }
+    if (key === "off_cpu") {
+      var rows = view.rows || [];
+      return rows.length ? rows.length + " 条 off-CPU 泳道（mode " + (view.mode || "aggregate") + "）" : "";
+    }
+    if (key === "operator_treemap") {
+      var root = view.root || {};
+      var kids = root.children || [];
+      return kids.length ? kids.length + " 个算子分组（host 时长占比）" : "";
+    }
+    if (key === "service_topology") {
+      var nodes = view.nodes || [], edges = view.edges || [];
+      return nodes.length ? nodes.length + " 节点 / " + edges.length + " 边（scope " + (view.scope || "process") + "）" : "";
+    }
+    return "";
+  }
+  function renderViewsV2() {
+    var host = $all("#viewsV2Grid")[0];
+    if (!host) return;
+    var V = (D.views_v2 || {});
+    var cards = [];
+    V2_VIEW_DEFS.forEach(function (def) {
+      var key = def[0], label = def[1];
+      var view = V[key] || {};
+      var st = v2Status(view);
+      var body = "", opt = null, chartId = "v2chart-" + key;
+      if (st.available) {
+        opt = v2Option(key, view);
+        if (opt) {
+          body = '<div class="view-chart" id="' + chartId + '"></div>';
+        } else {
+          var text = v2SummaryText(key, view);
+          body = '<div class="chart-fallback">' + v2Esc(text || "该视图没有可绘图数据，见对应章节") + "</div>";
+        }
+      } else {
+        body = '<div class="chart-fallback">' + v2Esc(st.reason || "暂无证据") + "</div>";
+      }
+      cards.push({ key: key, label: label, st: st, body: body, opt: opt, chartId: chartId });
+    });
+    host.innerHTML = cards.map(function (c) {
+      var meta = [];
+      if (c.st.source) meta.push("source " + c.st.source);
+      if (c.st.available && c.st.confidence) meta.push("confidence " + c.st.confidence);
+      return '<article class="view-card ' + (c.st.available ? "available" : "unavailable") + '" data-view="' + v2Esc(c.key) + '">' +
+        "<header><h4>" + v2Esc(c.label) + "</h4><span class=\"badge\">" + (c.st.available ? "available" : "unavailable") + "</span></header>" +
+        (meta.length ? '<div class="sub">' + v2Esc(meta.join(" · ")) + "</div>" : "") +
+        "<div>" + c.body + "</div></article>";
+    }).join("");
+    cards.forEach(function (c) { if (c.opt) panelChart(c.chartId, c.opt); });
+    var section = document.getElementById("s-views");
+    if (section) section.style.display = cards.some(function (c) { return c.st.available; }) ? "" : "none";
+  }
+
   fillHeader();
   renderVerdicts();
   renderProbeStats();
@@ -3360,6 +3526,7 @@ const DATA = __DATA__;
   normalizeCatalog();
   addExplanations();
   renderFlame();
+  renderViewsV2();
 
   /* prune 必须在 report.js 建完卡片之后（DOMContentLoaded 之后）再跑一次 */
   document.addEventListener("DOMContentLoaded", function () {

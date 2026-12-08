@@ -197,37 +197,37 @@ msPTI 数据上的 `kind` 分布。这些需要目标机证据，按项目惯例
   改为委托 `profile.OpFromSpan`。report 的 duration 语义不再自己实现；
 - report 仍保留 percentile / heatmap / scatter / TID 泳道等只有它需要的逐 span 细节，不强行折叠
   （这是架构文档原本就警告的边界）；
-- 等价性证明（在本分支上对 `origin/main` v0.8.0 复测）：同一真实 run（111,529 spans、1,024 metric
-  series）用 **v0.8.0 原版二进制** 与本分支二进制各生成一次报告，解析内嵌 `DATA` JSON 做深度比较，
-  **除 `generated_at` 外所有字段完全一致（差异 0 条）**，`views_v2` 两侧均保持 4 键（本分支不含 P1-2）；
+- 等价性证明（在合入 P1-2 后的分支上对 `origin/main` v0.8.0 复测）：同一真实 run（111,529 spans、1,024
+  metric series）用 **v0.8.0 原版二进制** 与交付二进制各生成一次报告，解析内嵌 `DATA` JSON 做深度比较，
+  **除 `generated_at` 与新增的 `views_v2` 负载外所有字段完全一致（差异 0 条）**；
 - 单测：`readmodel_test.go` 用 6 种时间形态断言与旧实现逐值相等，并覆盖空 function/category fallback。
 
-### P1-2 六视图归位（未合入本分支）
+### P1-2 ✅ 六视图归位（2026-12-08 按新架构合入 main）
 
-六视图的 builder + 渲染器已在本地完整实现并验证（见 `backup/local-main-20261208` 分支），但**未合入
-`main`**，原因：
+`main` 在安全重写后重构了 report（chapters/groups/ECharts，旧十视图渲染器被移除），因此没有再回灌旧模板，
+而是把**数据层**与**新呈现层**分别接上：
 
-1. `main` 已在 `refactor(report): remove unsupported production views` 与
-   `chore: remove the unbuildable experiments module` 中**主动删除**了 experiments 模块和这些视图的
-   前端渲染器，report 已重构为 chapters/groups/ECharts 架构；
-2. 直接回灌 1,500+ 行旧模板渲染器会与现有 report 架构冲突并可能回退已有能力。
+- 数据层：`internal/report/{criticalpath,slack,roofline,compare,changepoint}.go` 移入主模块，
+  `ReportViewsV2` 由 4 字段补齐为 10 字段；`critical_path`/`summed_delay`/`slack_cdf` 共用一张 DAG，
+  `roofline` 读 `ops.jsonl`，`ab_diff` 读 `--ab-a/--ab-b` 且强制 `--ab-workload-id`，
+  `change_point` 复用 metrics、损坏 events 只降级注释并写明原因；
+- 呈现层：新增 `s-views` 分区（`#viewsV2Grid`）与 `views` 导出类别
+  （`--groups views`），用页面已有的 `panelChart`/ECharts 渲染六张图与四张摘要卡；
+  十视图共用 `available/reason/source/confidence`，缺证据显示原因，不画空图；
+- 文档同步：`docs/OBSERVATION-CATEGORIES.md` 增加 `views` 类别与 `s-views` 映射，README 报告视图表补齐十项；
+- 验证：
+  - `go test ./...` 24 个包全绿（含 10 视图契约测试、8 个合成集成测试、template 的 JS 语法与容器接线守卫）；
+  - 合成“全证据”报告：`views_v2` 10 键，6 个视图有图、4 个不可用显示原因；
+    Edge headless 渲染 10 张卡、无 `undefined/NaN` 文本泄漏，`s-views` 分区按可用性显示；
+  - 真实 run 旧新 `DATA` JSON 对比：既有字段除 `generated_at` 外零差异，`views_v2` 由 4 键变 10 键。
 
-本地分支上的实现与验证记录（供后续按新架构重做参考）：
+> 本轮同时修复了仓库既有的脱敏守卫失败：`docs/report-groups/*.html` 里遗留的真实主机名已替换为占位符，
+> `go test ./internal/policy` 现在通过（该问题在本次提交前就存在）。
 
-- `ReportViewsV2` 补齐 10 字段；`critical_path`/`summed_delay`/`slack_cdf` 共用一张 DAG；
-  `roofline` 读 `ops.jsonl`；`ab_diff` 读 `--ab-a/--ab-b` 且强制 `--ab-workload-id`；
-  `change_point` 复用 metrics series，损坏 events 只降级注释并写明原因；
-- 10 视图契约测试 + 8 个合成集成测试通过；
-- 真实 run 上“旧新 JSON 除 generated_at 外零差异”，`views_v2` 4→10 键；
-- 真实 `sweep.json` 使 `load_latency` available；Edge headless 渲染无 undefined/NaN；内联 JS 通过
-  `node --check`。
-
-> 结论：P1-2 的**数据层**已验证可行，但**呈现层**需要按 main 的新 report 架构重做，不能整段回灌。
-
-本分支（profile + P1-1）交付二进制：18,766,274 bytes，SHA-256
-`2d0dfa3606b672dc2696f4008115f47b0c6e01a75247b0ea6b694f399765b388`；
+交付二进制（profile + P1-1 + P1-2）：18,940,001 bytes，SHA-256
+`5969c06840294b342a56e701caa1509a8caece5c016508a6a56f49de54ed8404`；
 profile 真机证据（`docs/PROFILE-REAL-RUN.md`）由 0.7.0 基线 `35ccf6da…91bf5` 采集，
-合入 0.8.0 后用同一证据重跑，`total=85662326762 / ops=1063565` 与原文一致。
+合入后用同一证据重跑，`total=85662326762 / ops=1063565` 与原文一致。
 
 ### P1-3 ✅ 跨 run 差分（已实现并真机验证，2026-12-08）
 
