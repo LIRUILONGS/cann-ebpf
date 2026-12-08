@@ -224,8 +224,8 @@ msPTI 数据上的 `kind` 分布。这些需要目标机证据，按项目惯例
 > 本轮同时修复了仓库既有的脱敏守卫失败：`docs/report-groups/*.html` 里遗留的真实主机名已替换为占位符，
 > `go test ./internal/policy` 现在通过（该问题在本次提交前就存在）。
 
-交付二进制（profile + P1-1 + P1-2）：18,940,001 bytes，SHA-256
-`5969c06840294b342a56e701caa1509a8caece5c016508a6a56f49de54ed8404`；
+交付二进制（profile + P1-1 + P1-2）：18,944,368 bytes，SHA-256
+`557133a0a64e4a6c89e952c7f03487d0117d657c43aec3f620d11ab0d5467606`；
 profile 真机证据（`docs/PROFILE-REAL-RUN.md`）由 0.7.0 基线 `35ccf6da…91bf5` 采集，
 合入后用同一证据重跑，`total=85662326762 / ops=1063565` 与原文一致。
 
@@ -238,11 +238,14 @@ profile 真机证据（`docs/PROFILE-REAL-RUN.md`）由 0.7.0 基线 `35ccf6da�
   `docs/PROFILE-REAL-RUN.md` §4）；
 - 可比性仍由调用方负责：没有固定 workload 时 diff 只验证机制，不下性能结论。
 
-### P2-1 profile 作为 run artifact
+### P2-1 ✅ profile 作为 run artifact（2026-12-08 实现）
 
-- `attach` 结束时顺带写 `profile.json`（`cann.profile.v1`），manifest 作为 artifact 封存；
-- 用于 CI/回归门禁：同一 workload 两次 run 的 folded 值比较，超过阈值报警；
-- 注意：这会改变 attach 的产物集，需要更新 manifest 校验与文档。
+- `cann-ebpf attach` 默认写 `<run>/profile.json`（`--profile-json auto|off`），内容为
+  `cann.profile.v1` summary；写入后追加到 `manifest.json` 的 `artifacts[]`
+  （`kind=profile_json`，含 bytes 与 SHA-256），不改动 spans/device 与既有 segment 哈希；
+- 部分证据读取时仍写部分 profile，并在 stderr 输出 `profile_json_error=` 与 warning；
+- 单测覆盖：有 spans 时生成+登记+幂等、无 spans 时跳过、manifest 状态不变；
+- 真机验证：10 秒现场 attach 产出 `profile.json` 并出现在 manifest artifacts 中，服务 health/残留不变。
 
 ### P2-2 OTel/Tempo 导出
 

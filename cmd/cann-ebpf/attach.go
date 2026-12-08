@@ -61,6 +61,7 @@ func cmdAttach(args []string) int {
 	deviceJSONL := fs.String("device-jsonl", "", "external msPTI collector device.jsonl to import into the run directory")
 	preflightMode := fs.String("preflight", "enforce", "environment preflight before attach: enforce|warn|off")
 	reportFlag := fs.String("report", "off", "generate HTML after capture: off|auto|<path>")
+	profileJSON := fs.String("profile-json", "auto", "write a read-only profile.json beside the evidence: auto|off")
 	reportTitle := fs.String("report-title", "", "auto report title override")
 	reportMaxSpans := fs.Int("report-max-spans", attachReportDefaultMaxSpans, "maximum scatter points embedded in the auto report; 0 keeps all")
 	jsonOut := fs.Bool("json", false, "json summary")
@@ -239,6 +240,23 @@ func cmdAttach(args []string) int {
 		return 5
 	}
 	fmt.Fprintf(os.Stderr, "capture_end=%s\n", time.Now().UTC().Format(time.RFC3339Nano))
+	var profileSummary *attachProfileSummary
+	var profileErr error
+	if !strings.EqualFold(strings.TrimSpace(*profileJSON), "off") {
+		profileStart := time.Now()
+		profileSummary, profileErr = generateAttachProfile(*outputDir)
+		if profileErr != nil {
+			fmt.Fprintf(os.Stderr, "profile_json_error=%v\n", profileErr)
+		}
+		if profileSummary != nil {
+			fmt.Fprintf(os.Stderr, "profile_json=%s bytes=%d ops=%d paths=%d completeness=%.1f%% duration=%s\n",
+				profileSummary.Path, profileSummary.Bytes, profileSummary.Ops, profileSummary.Paths,
+				profileSummary.Completeness*100, time.Since(profileStart).Round(time.Millisecond))
+			for _, warning := range profileSummary.Warnings {
+				fmt.Fprintf(os.Stderr, "profile_json_warning=%s\n", warning)
+			}
+		}
+	}
 	var reportSummary *attachReportSummary
 	var reportErr error
 	if reportPath != "" {
@@ -263,7 +281,14 @@ func cmdAttach(args []string) int {
 			"warnings": result.Warnings, "context": result.Context, "python_batch": result.PythonBatch,
 			"blocking": result.Blocking, "hardware": result.Hardware, "metrics": result.Metrics,
 			"metrics_config_warnings": metricsWarnings, "output": *outputDir,
-			"device": result.DeviceEvidence, "report": reportSummary, "report_error": reportErrorText,
+			"device": result.DeviceEvidence, "profile_json": profileSummary,
+			"profile_json_error": func() string {
+				if profileErr != nil {
+					return profileErr.Error()
+				}
+				return ""
+			}(),
+			"report": reportSummary, "report_error": reportErrorText,
 		})
 	} else {
 		fmt.Printf("ebpf profile=%s pids=%v spans_buffered=%d events=%d output=%s\n", profile.Name, pids, len(result.Spans), result.EventCount, *outputDir)
@@ -283,6 +308,11 @@ func cmdAttach(args []string) int {
 		fmt.Printf("device_evidence imported=%v device=%s meta=%s pidmap=%s\n",
 			result.DeviceEvidence.Imported, result.DeviceEvidence.DevicePath,
 			result.DeviceEvidence.MetaPath, result.DeviceEvidence.PIDMapPath)
+		if profileSummary != nil {
+			fmt.Printf("profile_json path=%s bytes=%d ops=%d paths=%d completeness=%.1f%%\n",
+				profileSummary.Path, profileSummary.Bytes, profileSummary.Ops,
+				profileSummary.Paths, profileSummary.Completeness*100)
+		}
 		// Config-time warnings (a skipped optional source, for example) belong on
 		// the console too, not only in the JSON payload; otherwise a capture that
 		// silently lacks DCMI looks complete. Some of them already arrive through

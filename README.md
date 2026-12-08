@@ -617,10 +617,14 @@ runs/ebpf-.../
 ├── spans.jsonl        # host span
 ├── summary.json       # 汇总
 ├── summary.md
-├── manifest.json      # run 元数据
+├── manifest.json      # run 元数据（含 artifacts 的 SHA-256）
 ├── metrics.jsonl      # 可选指标
+├── profile.json       # 可选：attach 自动生成的折叠 profile（默认 auto，--profile-json off 关闭）
 └── report.html        # report 生成
 ```
+
+`profile.json` 是 `cann.profile.v1` 只读派生结果，同时登记为 manifest artifact（`kind=profile_json`），
+可用于跨 run 对比/回归门禁；原始 `spans.jsonl`/`device.jsonl` 不受影响。
 
 ## 压测（可选）
 

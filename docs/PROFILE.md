@@ -271,12 +271,27 @@ profile view=device   measure=device runs=1 ops=4 measured=4 total=410000 paths=
 
 `ops=8` 是因为 run 同时含 spans 与 device；`wall` 对 4 条 device 记录记 `not_applicable`，属预期。
 
-## 11. 下一步（未实现，按需推进）
+## 11. attach 自动产物（`profile.json`）
+
+`cann-ebpf attach` 默认在 run 目录写一份 `profile.json`（`--profile-json auto|off`）：
+
+- 内容：`cann.profile.v1` 的 summary 文档（默认 view=`function`、measure=`wall`，包含 ops/measured/
+  unmeasured/not_applicable 等计数器与 `completeness`）；
+- 登记：写入后追加到 `manifest.json` 的 `artifacts[]`（`kind=profile_json`，含 bytes 与 SHA-256）；
+- 只读：不修改 `spans.jsonl`/`device.jsonl`，也不改变既有 segment 哈希；
+- 部分证据：读取中断时仍写出部分 profile，但在 stderr 打 `profile_json_error=`，并把 warning 记入
+  artifact 摘要；
+- 用途：同一 workload 两次 run 的 `profile.json` 可直接比较 folded 值，作为 CI/回归门禁的输入
+  （见 P2-1）。
+
+## 12. 下一步（未实现，按需推进）
 
 1. `report` 的部分视图改为优先消费 `internal/profile` 的折叠结果，避免 report 内重复实现聚合；
 2. ✅ 跨 run 差分（`profile diff`，见 §7）——已实现并在真机验证；
-3. profile 落地为 run artifact（`profile.json`），供 CI/回归门禁比较；
+3. ✅ 跨 run 对比基线（`profile diff` + attach 自动写 `profile.json` 并登记 manifest artifact，见 §7/§11）
+   ——已实现；CI 门禁脚本仍可选做；
 4. `device` 维度上加入 `correlation` 归属（需要 host/device join 结果作为证据输入）；
-5. 超大 run（>1M span）的并行解码：当前 49.76 s 可接受，但可作为 P2 优化。
+5. 超大 run（>1M span）的并行解码：当前 49.76 s 可接受，但可作为 P2 优化；
+6. OTel/OTLP 导出（P2-2）：把 `Result` 映射为 GenAI/自定义 span 属性，暂未实现。
 
 以上都依赖同一前提：**先有 `device.jsonl` 或多次 run**，否则保持不可用，不补造。
