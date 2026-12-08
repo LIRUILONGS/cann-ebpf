@@ -8,7 +8,7 @@
 
 | 报告 | 证据 | 可用视图 | 截图 |
 |---|---|---|---|
-| A. 真实生产 run | 111,529 host spans / 180 s；真实 metrics（1,024 series）；真实 `sweep.json`；两次现场 10 s 采集做 A/B | 5/10 | `real-views.png` |
+| A. 真实生产 run | 424,737 host spans / 610 s；真实 metrics（1,024 series）；真实 `sweep.json`；两次现场 10 s 采集做 A/B | 6/10 | `real-views.png` |
 | B. 合成全证据 run | 42 host spans / 40 device 节点（6 分钟窗口）；synthetic metrics/ops/events/offcpu/otel/A-B | 9/10 | `synthetic-views.png` |
 
 两份报告都用 `--groups views` 生成，只含 `s-views` 分区；渲染前对 HTML 做了标识符替换
@@ -26,7 +26,7 @@
 | `operator_treemap` | ✅ | ✅ | — |
 | `roofline` | ❌ | ✅ | 真实 run 没有 per-op `ops.jsonl` 与显式峰值 |
 | `ab_diff` | ✅ | ✅ | — |
-| `change_point` | ❌ | ✅ | 真实 run 只有 180 s，低于视图要求的 5 分钟序列 |
+| `change_point` | ✅ | ✅ | —（需 ≥5 分钟 metrics；真实 run 为 10 分钟） |
 | `service_topology` | ✅ | ✅ | — |
 
 > 合成 run 的 `load_latency` 未造 sweep；真实 run 的 `change_point` 因窗口不足而不可用——两者都是
@@ -34,7 +34,7 @@
 
 ## 3. 截图
 
-### 真实生产 run（5/10 可用）
+### 真实生产 run（6/10 可用）
 
 ![真实 run 十视图](assets/views-v2/real-views.png)
 
@@ -52,14 +52,14 @@
    没有图表分支。现在十个视图都有对应的 ECharts 配置；`template_guard_test` 新增守卫，
    缺少任一视图的图表分支或退回到隐藏容器初始化都会让测试失败。
 
-因此本目录两张截图现在与可用性矩阵一致：真实 run 5 张图、合成 run 9 张图；不可用视图只显示原因。
+因此本目录两张截图现在与可用性矩阵一致：真实 run 6 张图、合成 run 9 张图；不可用视图只显示原因。
 
 ## 4. 复现命令
 
 ```bash
 # A. 真实 run（只读；--groups views 只导出十视图分区）
 cann-ebpf report \
-  --input "$EVIDENCE/runs/full-180s-.../attach" \
+  --input "$EVIDENCE/runs/full-600s-.../attach" \
   --sweep "$EVIDENCE/runs/sweep-live-.../sweep.json" \
   --ab-a "$EVIDENCE/runs/live-20261208T012252Z" \
   --ab-b "$EVIDENCE/runs/live2-20261208T012501Z" \
