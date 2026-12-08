@@ -224,7 +224,7 @@ msPTI 数据上的 `kind` 分布。这些需要目标机证据，按项目惯例
 > 本轮同时修复了仓库既有的脱敏守卫失败：`docs/report-groups/*.html` 里遗留的真实主机名已替换为占位符，
 > `go test ./internal/policy` 现在通过（该问题在本次提交前就存在）。
 
-交付二进制（profile + P1-1 + P1-2）：18,948,286 bytes，SHA-256
+交付二进制（profile + P1-1 + P1-2）：18,944,368 bytes，SHA-256
 `14c9e61c1a20baa5a1b9b07a5bf55e6048a6fc9ad85a6043d3ebaf5663743434`；
 profile 真机证据（`docs/PROFILE-REAL-RUN.md`）由 0.7.0 基线 `35ccf6da…91bf5` 采集，
 合入后用同一证据重跑，`total=85662326762 / ops=1063565` 与原文一致。
