@@ -3455,6 +3455,52 @@ const DATA = __DATA__;
       o.series = [{ name: String(s.name || "series"), type: "line", symbol: "none", data: s.values, lineStyle: { color: "#4cc9f0" }, markLine: { silent: true, symbol: "none", data: marks, lineStyle: { color: "#ff6b6b", type: "dashed" } } }];
       return o;
     }
+    if (key === "load_latency") {
+      var lat = view.points || [];
+      if (!lat.length) return null;
+      o.xAxis = { type: "category", data: lat.map(function (p) { return String(p.concurrency) + "x"; }), name: "concurrency", axisLabel: { color: a.dim, fontSize: 9.5 } };
+      o.yAxis = [
+        { type: "value", name: "latency p95 (ms)", axisLabel: { color: a.dim, fontSize: 9.5 }, splitLine: { lineStyle: { color: a.grid } } },
+        { type: "value", name: "QPS", axisLabel: { color: a.dim, fontSize: 9.5 }, splitLine: { show: false } }
+      ];
+      o.legend = { top: 2, right: 8, textStyle: { color: a.dim, fontSize: 10 }, itemWidth: 10, itemHeight: 8 };
+      o.series = [
+        { name: "latency p95", type: "line", smooth: true, symbolSize: 5, data: lat.map(function (p) { return v2Num(p.latency_p95_ms) || 0; }), lineStyle: { color: "#ff6b6b" }, itemStyle: { color: "#ff6b6b" } },
+        { name: "QPS", type: "bar", yAxisIndex: 1, barMaxWidth: 22, data: lat.map(function (p) { return v2Num(p.qps) || 0; }), itemStyle: { color: "rgba(76,201,240,.55)" } }
+      ];
+      if (v2Num(view.knee_concurrency) != null) {
+        o.series[0].markLine = { silent: true, symbol: "none", label: { color: "#ffb703", fontSize: 9.5, formatter: "knee" }, lineStyle: { color: "#ffb703", type: "dashed" }, data: [{ xAxis: String(view.knee_concurrency) + "x" }] };
+      }
+      return o;
+    }
+    if (key === "off_cpu") {
+      var ocRows = (view.rows || []).slice().sort(function (x, y) { return (v2Num(y.off_cpu_ms) || 0) - (v2Num(x.off_cpu_ms) || 0); }).slice(0, 15).reverse();
+      if (!ocRows.length) return null;
+      o.xAxis = { type: "value", name: "off-CPU (ms)", axisLabel: { color: a.dim, fontSize: 9.5 }, splitLine: { lineStyle: { color: a.grid } } };
+      o.yAxis = { type: "category", data: ocRows.map(function (r) { return String(r.lane || ("TID " + r.tid)); }), axisLabel: { color: a.dim, fontSize: 9 } };
+      o.series = [{ name: "off-CPU", type: "bar", data: ocRows.map(function (r) { return v2Num(r.off_cpu_ms) || 0; }), itemStyle: { color: "#ffd166", borderRadius: [0, 2, 2, 0] } }];
+      return o;
+    }
+    if (key === "operator_treemap") {
+      var root = view.root || {};
+      var kids = (root.children || []).slice().sort(function (x, y) { return (v2Num(y.duration_ms) || 0) - (v2Num(x.duration_ms) || 0); }).slice(0, 12).reverse();
+      if (!kids.length) return null;
+      o.xAxis = { type: "value", name: "host duration (ms)", axisLabel: { color: a.dim, fontSize: 9.5 }, splitLine: { lineStyle: { color: a.grid } } };
+      o.yAxis = { type: "category", data: kids.map(function (n) { return String(n.name || n.label || "op").slice(0, 22); }), axisLabel: { color: a.dim, fontSize: 9 } };
+      o.series = [{ name: "host duration", type: "bar", data: kids.map(function (n) { return v2Num(n.duration_ms) || v2Num(n.value) || 0; }), itemStyle: { color: "#2ec4b6", borderRadius: [0, 2, 2, 0] } }];
+      return o;
+    }
+    if (key === "service_topology") {
+      var nodes = view.nodes || [], edges = view.edges || [];
+      if (!nodes.length) return null;
+      var byService = {};
+      nodes.forEach(function (n) { var s = String(n.service || n.id || "svc"); byService[s] = (byService[s] || 0) + 1; });
+      var names = Object.keys(byService);
+      o.xAxis = { type: "category", data: names, axisLabel: { color: a.dim, fontSize: 9.5, interval: 0 } };
+      o.series = [{ name: "nodes", type: "bar", data: names.map(function (s) { return byService[s]; }), itemStyle: { color: "#7f8fa6", borderRadius: [2, 2, 0, 0] } }];
+      o.tooltip = { trigger: "axis", backgroundColor: "rgba(10,12,20,.94)", borderColor: "rgba(255,255,255,.12)", textStyle: { color: "#c8cfdd", fontSize: 11 }, formatter: function (ps) { return v2Esc(ps[0].name) + "<br/>nodes " + ps[0].value + " · edges " + edges.length; } };
+      return o;
+    }
     return null;
   }
   function v2SummaryText(key, view) {
@@ -3480,6 +3526,7 @@ const DATA = __DATA__;
   function renderViewsV2() {
     var host = $all("#viewsV2Grid")[0];
     if (!host) return;
+    var section = document.getElementById("s-views");
     var V = (D.views_v2 || {});
     var cards = [];
     V2_VIEW_DEFS.forEach(function (def) {
@@ -3500,6 +3547,11 @@ const DATA = __DATA__;
       }
       cards.push({ key: key, label: label, st: st, body: body, opt: opt, chartId: chartId });
     });
+    var hasAvailable = cards.some(function (c) { return c.st.available; });
+    // ECharts measures its container at init time. This section starts hidden so
+    // a per-category export can skip it; init on a hidden node yields a 0-width
+    // canvas (blank chart). Show the section first, then chart on the next frame.
+    if (section) section.style.display = hasAvailable ? "" : "none";
     host.innerHTML = cards.map(function (c) {
       var meta = [];
       if (c.st.source) meta.push("source " + c.st.source);
@@ -3509,9 +3561,20 @@ const DATA = __DATA__;
         (meta.length ? '<div class="sub">' + v2Esc(meta.join(" · ")) + "</div>" : "") +
         "<div>" + c.body + "</div></article>";
     }).join("");
-    cards.forEach(function (c) { if (c.opt) panelChart(c.chartId, c.opt); });
-    var section = document.getElementById("s-views");
-    if (section) section.style.display = cards.some(function (c) { return c.st.available; }) ? "" : "none";
+    if (!hasAvailable) return;
+    requestAnimationFrame(function () {
+      cards.forEach(function (c) {
+        if (!c.opt) return;
+        var el = document.getElementById(c.chartId);
+        if (!el) return;
+        if (el.clientWidth === 0) {
+          var card = el.closest(".view-card");
+          var width = card ? card.clientWidth - 28 : 0;
+          if (width > 0) el.style.width = width + "px";
+        }
+        panelChart(c.chartId, c.opt);
+      });
+    });
   }
 
   fillHeader();

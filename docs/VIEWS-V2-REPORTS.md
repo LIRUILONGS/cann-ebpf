@@ -42,6 +42,18 @@
 
 ![合成 run 十视图](assets/views-v2/synthetic-views.png)
 
+## 3.1 图表渲染修正（2026-12-08）
+
+首版截图里部分卡片只有文字、没有图，原因是两个渲染缺陷，均已修复：
+
+1. `s-views` 分区初始 `display:none`，ECharts 在隐藏容器上初始化得到 **0 宽画布**（空白图）。
+   现在先决定分区可见性，再在 `requestAnimationFrame` 里初始化图表，并在容器仍为 0 宽时回填卡片宽度。
+2. `load_latency` / `off_cpu` / `operator_treemap` / `service_topology` 原先只有文字摘要，
+   没有图表分支。现在十个视图都有对应的 ECharts 配置；`template_guard_test` 新增守卫，
+   缺少任一视图的图表分支或退回到隐藏容器初始化都会让测试失败。
+
+因此本目录两张截图现在与可用性矩阵一致：真实 run 5 张图、合成 run 9 张图；不可用视图只显示原因。
+
 ## 4. 复现命令
 
 ```bash

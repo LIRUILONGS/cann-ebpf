@@ -123,6 +123,40 @@ func TestTemplateStaysEditable(t *testing.T) {
 // JavaScript never references, is a chart that silently renders nothing. The
 // report has ~68 charts and no visual diff, so this catches the rename/typo class
 // of failure across all of them at once.
+// TestEveryViewHasAChartRenderer guards the "card that only says available but
+// draws nothing" regression: every views_v2 key must have a v2Option branch, so
+// an available view renders a chart instead of falling back to summary text.
+func TestEveryViewHasAChartRenderer(t *testing.T) {
+	data, err := os.ReadFile("template.html")
+	if err != nil {
+		t.Fatalf("read template: %v", err)
+	}
+	doc := string(data)
+	keys := []string{
+		"load_latency", "critical_path", "summed_delay", "slack_cdf", "off_cpu",
+		"operator_treemap", "roofline", "ab_diff", "change_point", "service_topology",
+	}
+	for _, key := range keys {
+		if !strings.Contains(doc, `key === "`+key+`"`) {
+			t.Errorf("view %s has no chart branch in v2Option; it would render as text only", key)
+		}
+	}
+}
+
+func TestViewsSectionChartsDeferredUntilVisible(t *testing.T) {
+	data, err := os.ReadFile("template.html")
+	if err != nil {
+		t.Fatalf("read template: %v", err)
+	}
+	doc := string(data)
+	if !strings.Contains(doc, "requestAnimationFrame") {
+		t.Error("views charts must be initialised after the section becomes visible (requestAnimationFrame missing)")
+	}
+	if !strings.Contains(doc, `section.style.display = hasAvailable`) {
+		t.Error("views section visibility must be decided before chart init")
+	}
+}
+
 func TestEveryChartContainerIsWired(t *testing.T) {
 	data, err := os.ReadFile("template.html")
 	if err != nil {
