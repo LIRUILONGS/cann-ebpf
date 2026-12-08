@@ -46,8 +46,25 @@ func TestHiddenSections(t *testing.T) {
 	}
 }
 
-func TestFilterByGroupsPrunesPayloads(t *testing.T) {
+func TestFilterByGroupsKeepsViewsPayloads(t *testing.T) {
 	d := Data{
+		Spans:   []SpanPoint{{Function: "f"}},
+		ViewsV2: ReportViewsV2{LoadLatency: LoadLatencyData{Status: ViewStatus{Available: true}}},
+	}
+	FilterByGroups(&d, []string{"views"})
+	if len(d.Spans) != 0 {
+		t.Fatal("views-only export should prune the per-span payload")
+	}
+	if !d.ViewsV2.LoadLatency.Status.Available {
+		t.Fatal("views group must keep views_v2")
+	}
+	FilterByGroups(&d, []string{"device"})
+	if d.ViewsV2.LoadLatency.Status.Available {
+		t.Fatal("a device-only export should prune views_v2 it cannot render")
+	}
+}
+
+func TestFilterByGroupsPrunesPayloads(t *testing.T) {	d := Data{
 		Spans:      []SpanPoint{{Function: "aclrtSync"}},
 		Flamegraph: &FlamegraphData{Status: FlamegraphStatus{Available: true}},
 		Device:     &DeviceData{Available: true},

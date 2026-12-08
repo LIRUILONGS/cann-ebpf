@@ -1,0 +1,73 @@
+# 十视图报告：真机与合成证据截图
+
+日期：2026-12-08
+用途：记录 `views_v2` 十视图在**真实生产 run** 与**合成全证据 run** 上的实际可用性，作为交付截图与
+“缺证据不造数”契约的对照证据。
+
+## 1. 两份报告
+
+| 报告 | 证据 | 可用视图 | 截图 |
+|---|---|---|---|
+| A. 真实生产 run | 111,529 host spans / 180 s；真实 metrics（1,024 series）；真实 `sweep.json`；两次现场 10 s 采集做 A/B | 5/10 | `real-views.png` |
+| B. 合成全证据 run | 42 host spans / 40 device 节点（6 分钟窗口）；synthetic metrics/ops/events/offcpu/otel/A-B | 9/10 | `synthetic-views.png` |
+
+两份报告都用 `--groups views` 生成，只含 `s-views` 分区；渲染前对 HTML 做了标识符替换
+（主机名/IP/容器名/服务器路径 → 占位符），原始证据未改动。
+
+## 2. 可用性矩阵
+
+| 视图 | 真实 run | 合成 run | 真实 run 的不可用原因 |
+|---|---|---|---|
+| `load_latency` | ✅ | ❌ | —（合成 run 未提供 sweep） |
+| `critical_path` | ❌ | ✅ | 生产 run 没有 batch/request/trace 上下文与同窗口 device 证据 |
+| `summed_delay` | ❌ | ✅ | 由 critical_path 派生 |
+| `slack_cdf` | ❌ | ✅ | 由 critical_path 派生（合成 run 有 40 个节点，达到 ≥30 样本） |
+| `off_cpu` | ✅ | ✅ | — |
+| `operator_treemap` | ✅ | ✅ | — |
+| `roofline` | ❌ | ✅ | 真实 run 没有 per-op `ops.jsonl` 与显式峰值 |
+| `ab_diff` | ✅ | ✅ | — |
+| `change_point` | ❌ | ✅ | 真实 run 只有 180 s，低于视图要求的 5 分钟序列 |
+| `service_topology` | ✅ | ✅ | — |
+
+> 合成 run 的 `load_latency` 未造 sweep；真实 run 的 `change_point` 因窗口不足而不可用——两者都是
+> 契约要求的“缺证据显示原因”，不是渲染失败。
+
+## 3. 截图
+
+### 真实生产 run（5/10 可用）
+
+![真实 run 十视图](assets/views-v2/real-views.png)
+
+### 合成全证据 run（9/10 可用）
+
+![合成 run 十视图](assets/views-v2/synthetic-views.png)
+
+## 4. 复现命令
+
+```bash
+# A. 真实 run（只读；--groups views 只导出十视图分区）
+cann-ebpf report \
+  --input "$EVIDENCE/runs/full-180s-.../attach" \
+  --sweep "$EVIDENCE/runs/sweep-live-.../sweep.json" \
+  --ab-a "$EVIDENCE/runs/live-20261208T012252Z" \
+  --ab-b "$EVIDENCE/runs/live2-20261208T012501Z" \
+  --ab-workload-id v4-flash-live-20261208 \
+  --groups views --out report-views.html
+
+# B. 合成 run（fixture 由脚本生成，不进入仓库）
+cann-ebpf report --input "$FIXTURE/A" \
+  --ops "$FIXTURE/A/ops.jsonl" --events "$FIXTURE/A/events.jsonl" \
+  --offcpu "$FIXTURE/A/offcpu.jsonl" --otel "$FIXTURE/A/otel.jsonl" \
+  --ab-a "$FIXTURE/A" --ab-b "$FIXTURE/B" --ab-workload-id synthetic-fixed-v1 \
+  --roofline-peak-tflops 400 --roofline-peak-gbps 1600 --roofline-dtype bf16 \
+  --groups views --out report-synthetic.html
+```
+
+## 5. 边界
+
+- A 的 host span / metrics / sweep / A-B 都是真实采集；B 的 spans/device/metrics 是**合成**，仅用于
+  覆盖十视图的可绘制路径，不能当生产性能结论。
+- `critical_path`/`slack_cdf` 的合成结果用于验证渲染与契约；生产环境要得到它，需要同一窗口内同时有
+  batch/trace 上下文与 msPTI device 证据（当前生产未注入 collector）。
+- `--groups views` 导出是自包含的：`ViewsV2` 已内嵌变化点序列与 A/B 差值，因此该导出会丢掉
+  1k+ 条 metrics 原始序列以控制文件大小（原始 `metrics.jsonl` 不变）。

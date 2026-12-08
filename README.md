@@ -1025,6 +1025,7 @@ chmod +x cann-ebpf-linux-arm64
 - [docs/MSPROF-COLLECT.md](docs/MSPROF-COLLECT.md)：算子级数据怎么用 msprof 采一次（接管启动、导出、`ops` 出报告）
 - [docs/COMMANDS.md](docs/COMMANDS.md)：全部 18 个命令，五组分类 + 采集方式与权限 + 能力矩阵 + 已知限制（`scripts/gen-commands.py` 从 `-h` 生成）
 - [docs/OBSERVATION-CATEGORIES.md](docs/OBSERVATION-CATEGORIES.md)：观测分类与按类别导出
+- [docs/VIEWS-V2-REPORTS.md](docs/VIEWS-V2-REPORTS.md)：十视图在真机/合成证据上的可用性与截图
 
 ## 版本状态
 

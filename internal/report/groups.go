@@ -150,6 +150,10 @@ func filterDataByGroups(d *Data, groups []string) {
 		sel[g] = true
 	}
 
+	// The ten views are built from host spans plus optional metrics/ops/events.
+	// Selecting views therefore keeps ViewsV2 even when host is not selected, but
+	// the per-span payloads are only needed when a host-family category is also
+	// selected. Keeping ViewsV2 alone makes `--groups views` a compact export.
 	spanGroups := sel["host"] || sel["blocking"] || sel["verdicts"]
 	if !spanGroups {
 		d.Spans = nil
@@ -159,7 +163,9 @@ func filterDataByGroups(d *Data, groups []string) {
 		d.Timeline = TimelineData{}
 		d.Heatmap = HeatmapData{}
 		d.Views = ReportViews{}
-		d.ViewsV2 = ReportViewsV2{}
+		if !sel["views"] {
+			d.ViewsV2 = ReportViewsV2{}
+		}
 	}
 	if !sel["stacks"] {
 		d.Flamegraph = nil
@@ -178,6 +184,10 @@ func filterDataByGroups(d *Data, groups []string) {
 	}
 	if d.Metrics != nil && d.Metrics.Available {
 		keep := func(source string) bool {
+			if sel["views"] {
+				// Change-point and A/B views consume the metrics series directly.
+				return true
+			}
 			s := strings.ToLower(source)
 			switch {
 			case strings.Contains(s, "dcmi"), strings.Contains(s, "npu-smi"):
@@ -208,6 +218,12 @@ func filterDataByGroups(d *Data, groups []string) {
 			d.Metrics.Available = false
 			d.Metrics.Reason = "所选类别不包含指标来源：" + strings.Join(groups, ",")
 		}
+	}
+	// A views-only export is self-contained: the change-point series and A/B
+	// deltas are already embedded in ViewsV2, so the metric payload would only
+	// bloat the file.
+	if sel["views"] && len(sel) == 1 {
+		d.Metrics = nil
 	}
 	d.Groups = append([]string(nil), groups...)
 	sort.Strings(d.Groups)
