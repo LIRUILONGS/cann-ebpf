@@ -1,0 +1,1 @@
+{"t":[300.733],"series":{"npu_driver_source_info":[1],"npu_driver_metric_status":[1],"npu_driver_bpf_entries_total":[8874891],"npu_driver_bpf_exits_total":[8874513],"npu_driver_bpf_update_errors_total":[0],"npu_driver_bpf_missing_inflight_total":[8],"npu_driver_bpf_count_drops_total":[0],"npu_driver_bpf_hist_drops_total":[0],"npu_driver_bpf_pending_drops_total":[0]}}

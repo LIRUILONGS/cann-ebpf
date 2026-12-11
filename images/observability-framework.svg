@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1270" height="1114" viewBox="0 0 1270 1114" font-family="Inter, Segoe UI, PingFang SC, Microsoft YaHei, Noto Sans SC, sans-serif">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#07080f"/><stop offset="1" stop-color="#05060b"/></linearGradient>
+<linearGradient id="accent" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8b7cff"/><stop offset="1" stop-color="#2ad4f0"/></linearGradient>
+<linearGradient id="edge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(255,255,255,.10)"/><stop offset="1" stop-color="rgba(255,255,255,.03)"/></linearGradient>
+</defs>
+<rect width="1270" height="1114" fill="url(#bg)"/>
+<text x="60" y="46" fill="#e8ecf6" font-size="26" font-weight="700">观测框架：五层，每层都有明确的输入、输出和边界</text>
+<rect x="60" y="76" width="1150" height="132" rx="16" fill="#0b0d16" stroke="url(#edge)"/>
+<rect x="60" y="90" width="5" height="104" rx="2.5" fill="url(#accent)"/>
+<text x="86" y="116" fill="#2ad4f0" font-size="22" font-weight="700">①</text>
+<text x="112" y="116" fill="#e8ecf6" font-size="19" font-weight="650">采集 COLLECT</text>
+<text x="86" y="146" fill="#a9b2c6" font-size="14.5">uprobe(ACL/HCCL 37 函数) · tracepoint(sched_switch / futex) · kprobe(driver)</text>
+<text x="86" y="170" fill="#a9b2c6" font-size="14.5">perf_event 99Hz · DCMI · npu-smi/HCCS · msprof · procfs/sysfs · Prometheus</text>
+<text x="86" y="194" fill="#a9b2c6" font-size="14.5">另有探针内计数 entries：调用次数只认它，不认采样到的 span</text>
+<text x="1184" y="194" fill="#69718a" font-size="11.5" text-anchor="end">代码 internal/probes · internal/metrics · internal/stacks</text>
+<line x1="635" y1="214" x2="635" y2="260" stroke="#3a4a63" stroke-width="1.6"/>
+<path d="M 635 262 l -6 -9 l 12 0 z" fill="#3a4a63"/>
+<text x="651" y="242" fill="#7890ae" font-size="13">写入 run 目录：字段固定，可离线回放</text>
+<rect x="60" y="270" width="1150" height="132" rx="16" fill="#0b0d16" stroke="url(#edge)"/>
+<rect x="60" y="284" width="5" height="104" rx="2.5" fill="url(#accent)"/>
+<text x="86" y="310" fill="#2ad4f0" font-size="22" font-weight="700">②</text>
+<text x="112" y="310" fill="#e8ecf6" font-size="19" font-weight="650">契约 CONTRACT</text>
+<text x="86" y="340" fill="#a9b2c6" font-size="14.5">spans.jsonl(entry/exit + offcpu_ns/futex_ns) · metrics.jsonl(name/unit/labels/t/v)</text>
+<text x="86" y="364" fill="#a9b2c6" font-size="14.5">stacks.folded + stacks.meta.json</text>
+<text x="86" y="388" fill="#a9b2c6" font-size="14.5">可选：device.jsonl · probe_stats.json · offcpu.jsonl · sweep.json · manifest.json</text>
+<text x="1184" y="388" fill="#69718a" font-size="11.5" text-anchor="end">代码 internal/runlog · internal/stacks</text>
+<line x1="635" y1="408" x2="635" y2="454" stroke="#3a4a63" stroke-width="1.6"/>
+<path d="M 635 456 l -6 -9 l 12 0 z" fill="#3a4a63"/>
+<text x="651" y="436" fill="#7890ae" font-size="13">折成可判读的形状</text>
+<rect x="60" y="464" width="1150" height="132" rx="16" fill="#0b0d16" stroke="url(#edge)"/>
+<rect x="60" y="478" width="5" height="104" rx="2.5" fill="url(#accent)"/>
+<text x="86" y="504" fill="#2ad4f0" font-size="22" font-weight="700">③</text>
+<text x="112" y="504" fill="#e8ecf6" font-size="19" font-weight="650">视图 VIEWS</text>
+<text x="86" y="534" fill="#a9b2c6" font-size="14.5">分位带 · 时间×函数热力 · 延迟热图 · 次秒相位 · 尾 cohort · off-CPU</text>
+<text x="86" y="558" fill="#a9b2c6" font-size="14.5">线程泳道 · 函数 treemap · 服务拓扑 · 负载-延迟 · 内核栈火焰图</text>
+<text x="86" y="582" fill="#a9b2c6" font-size="14.5">缺采样就断线；视图不可用时写明理由，不画空图</text>
+<text x="1184" y="582" fill="#69718a" font-size="11.5" text-anchor="end">代码 internal/report（每个视图都带 status.reason）</text>
+<line x1="635" y1="602" x2="635" y2="648" stroke="#3a4a63" stroke-width="1.6"/>
+<path d="M 635 650 l -6 -9 l 12 0 z" fill="#3a4a63"/>
+<text x="651" y="630" fill="#7890ae" font-size="13">阈值 + 证据 → 结论（附置信度）</text>
+<rect x="60" y="658" width="1150" height="132" rx="16" fill="#0b0d16" stroke="url(#edge)"/>
+<rect x="60" y="672" width="5" height="104" rx="2.5" fill="url(#accent)"/>
+<text x="86" y="698" fill="#2ad4f0" font-size="22" font-weight="700">④</text>
+<text x="112" y="698" fill="#e8ecf6" font-size="19" font-weight="650">判定 DIAGNOSE</text>
+<text x="86" y="728" fill="#a9b2c6" font-size="14.5">host_lock_contention / host_blocked_non_futex / host_cpu_running / mixed</text>
+<text x="86" y="752" fill="#a9b2c6" font-size="14.5">launch_storm(≥5000 次/秒) · memcpy_dominated(≥50%) · handle_churn(≥50 次/秒)</text>
+<text x="86" y="776" fill="#a9b2c6" font-size="14.5">hbm_pressure(余量&lt;5%) · blocking_unknown(没采到阻塞)</text>
+<text x="1184" y="776" fill="#69718a" font-size="11.5" text-anchor="end">代码 internal/diagnose（阈值写成常量，带实测依据）</text>
+<line x1="635" y1="796" x2="635" y2="842" stroke="#3a4a63" stroke-width="1.6"/>
+<path d="M 635 844 l -6 -9 l 12 0 z" fill="#3a4a63"/>
+<text x="651" y="824" fill="#7890ae" font-size="13">渲染成一个能拷走的文件</text>
+<rect x="60" y="852" width="1150" height="132" rx="16" fill="#0b0d16" stroke="url(#edge)"/>
+<rect x="60" y="866" width="5" height="104" rx="2.5" fill="url(#accent)"/>
+<text x="86" y="892" fill="#2ad4f0" font-size="22" font-weight="700">⑤</text>
+<text x="112" y="892" fill="#e8ecf6" font-size="19" font-weight="650">呈现 REPORT</text>
+<text x="86" y="922" fill="#a9b2c6" font-size="14.5">单文件 HTML：左侧目录 · 页头运行信息 · 结论卡 · 按来源分组的图表卡</text>
+<text x="86" y="946" fill="#a9b2c6" font-size="14.5">每张图附「指标说明」：测什么 / 怎么看 / 哪里不能信</text>
+<text x="86" y="970" fill="#a9b2c6" font-size="14.5">另出 Prometheus exporter 与 Grafana dashboard</text>
+<text x="1184" y="970" fill="#69718a" font-size="11.5" text-anchor="end">代码 internal/report/template.html · deploy/</text>
+<rect x="60" y="1006" width="1150" height="86" rx="14" fill="rgba(42,212,240,.05)" stroke="rgba(42,212,240,.22)"/>
+<text x="84" y="1034" fill="#2ad4f0" font-size="13" font-weight="650" letter-spacing="1.2">不可跨越的三条边界</text>
+<circle cx="88" cy="1061" r="3.5" fill="#2ad4f0"/>
+<text x="100" y="1066" fill="#a9b2c6" font-size="14.5">采样 ≠ 计数</text>
+<circle cx="448" cy="1061" r="3.5" fill="#2ad4f0"/>
+<text x="460" y="1066" fill="#a9b2c6" font-size="14.5">host 耗时 ≠ 算子耗时</text>
+<circle cx="808" cy="1061" r="3.5" fill="#2ad4f0"/>
+<text x="820" y="1066" fill="#a9b2c6" font-size="14.5">缺失 ≠ 0</text>
+<text x="84" y="1084" fill="#69718a" font-size="11.5">每条规矩在代码里都有对应实现：probe_stats 的 entries、treemap 的 inferred 标注、各视图的 status.reason</text>
+</svg>

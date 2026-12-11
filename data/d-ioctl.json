@@ -1,0 +1,1 @@
+{"group":"ioctl","title":"ioctl 入口","symbols":"drv_ascend_intf_ioctl / devmm_svm_ioctl / hdcdrv_ioctl / trs_ioctl","metrics":{"npu_ioctl_total":{"t":[303.269],"series":{"trs_ioctl":[1284],"drv_ascend_intf_ioctl":[972],"hdcdrv_ioctl":[426]}}}}

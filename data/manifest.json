@@ -1,0 +1,1 @@
+{"run":"full-600s-20261127T1955Z","spans":{"spans":424737,"window_s":610.217,"tids":8,"functions":15,"categories":6,"p50_ms":0.0094,"p95_ms":0.0198,"p99_ms":2.4852,"max_ms":18.1053,"total_ms":37136.186,"offcpu_total_ms":13392.374,"futex_total_ms":796.125}}
